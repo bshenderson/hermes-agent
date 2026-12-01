@@ -27,7 +27,9 @@ def test_shared_worker_selects_before_dispatch(monkeypatch, busy, expected):
         assert model == expected
         assert probes == ([GEMMA, 'precision-default'] if busy else [GEMMA])
         agent = SimpleNamespace(model=model, request_overrides={'extra_body': {'existing': True}})
-        with api_precision_dispatch(agent, 'case', []):
+        config['model'] = {'max_tokens': 8192}
+        with api_precision_dispatch(agent, 'case', [], config):
+            assert agent.max_tokens == 8192
             body = agent.request_overrides['extra_body']
             assert body['homelab_queue_timeout_seconds'] == 0
             assert body['homelab_required_context'] == 1200

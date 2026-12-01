@@ -1138,7 +1138,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                     ctx.persist_user_display_kind, ctx.reply_expected)
                 try:
                     from gateway.session_api_turn import api_precision_dispatch
-                    with api_precision_dispatch(agent, api_message, agent_history):
+                    with api_precision_dispatch(agent, api_message, agent_history, ctx.user_config):
                         result = agent.run_conversation(api_message, **kwargs)
                 finally:
                     agent._silence_marker_needs_reply = False

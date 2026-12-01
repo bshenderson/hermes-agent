@@ -576,7 +576,7 @@ def prepare_api_runtime(model, runtime_kwargs, user_config=None):
 
 
 @contextmanager
-def api_precision_dispatch(agent, message, history):
+def api_precision_dispatch(agent, message, history, user_config=None):
     current = api_execution.get()
     selection = current.get('precision_selection') if current else None
     if not selection:
@@ -587,24 +587,32 @@ def api_precision_dispatch(agent, message, history):
     )
     if agent.model != selection['model']:
         raise AvailabilityRefused('Selected precision route changed before dispatch.')
-    required = prepare_requirement(agent, message, history)
-    if required > selection['context_length']:
-        raise AvailabilityRefused('Precision prepared context exceeds the selected window.')
     previous = {}
     missing = object()
     overrides = dict(getattr(agent, 'request_overrides', {}) or {})
-    overrides['extra_body'] = {**(overrides.get('extra_body') or {}),
-                              'homelab_queue_timeout_seconds': 0,
-                              'homelab_required_context': required}
-    if selection['warm_only']:
-        overrides['extra_body']['homelab_precision_warm_only'] = True
-    attributes = {
-        'request_overrides': overrides,
-        '_hermes_precision_no_replay': True,
-        '_hermes_precision_context_window': selection['context_length'],
-        '_hermes_precision_context_guard': guard_prepared_request,
-    }
+    from agent.output_limits import resolve_output_limit
+    limit = resolve_output_limit(
+        user_config or {}, model=agent.model, provider=getattr(agent, 'provider', ''),
+        requested_provider=getattr(agent, 'requested_provider', ''),
+        base_url=getattr(agent, 'base_url', ''), explicit=getattr(agent, 'max_tokens', None),
+    )
     try:
+        previous['max_tokens'] = getattr(agent, 'max_tokens', missing)
+        agent.max_tokens = limit
+        required = prepare_requirement(agent, message, history)
+        if required > selection['context_length']:
+            raise AvailabilityRefused('Precision prepared context exceeds the selected window.')
+        overrides['extra_body'] = {**(overrides.get('extra_body') or {}),
+                                  'homelab_queue_timeout_seconds': 0,
+                                  'homelab_required_context': required}
+        if selection['warm_only']:
+            overrides['extra_body']['homelab_precision_warm_only'] = True
+        attributes = {
+            'request_overrides': overrides,
+            '_hermes_precision_no_replay': True,
+            '_hermes_precision_context_window': selection['context_length'],
+            '_hermes_precision_context_guard': guard_prepared_request,
+        }
         for name, value in attributes.items():
             previous[name] = getattr(agent, name, missing)
             setattr(agent, name, value)

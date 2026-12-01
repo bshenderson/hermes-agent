@@ -35,7 +35,7 @@ def resolve_output_limit(config, *, model, provider, requested_provider='', base
         endpoint = entry.get('api') or entry.get('base_url') or entry.get('url') or ''
         if str(endpoint).rstrip('/') != str(base_url).rstrip('/'):
             continue
-        if identities - {'custom', ''} and name not in identities:
+        if identities - {'custom', ''} and str(name).lower() not in identities:
             continue
         models = entry.get('models')
         model_config = models.get(model) if isinstance(models, dict) else None
