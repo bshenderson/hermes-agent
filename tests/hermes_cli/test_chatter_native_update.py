@@ -24,7 +24,7 @@ def test_cli_refuses_before_updater_lock(chatter, monkeypatch, capsys):
     from hermes_cli import main, update_cmd_common, update_owning_install
 
     monkeypatch.setattr(main, "PROJECT_ROOT", chatter)
-    monkeypatch.setattr(update_owning_install, "retarget_to_owning_install", Mock())
+    monkeypatch.setattr(update_owning_install, "retarget_to_owning_install", Mock(side_effect=AssertionError))
     monkeypatch.setattr(update_cmd_common, "_record_stop", Mock())
     monkeypatch.setattr(main, "_install_hangup_protection", Mock(side_effect=AssertionError))
     with pytest.raises(SystemExit) as error:

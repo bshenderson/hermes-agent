@@ -2159,6 +2159,11 @@ def cmd_update(args):
     _hermes_current_updater_frame = True
     from hermes_cli.update_owning_install import retarget_to_owning_install
 
+    from hermes_cli.update_contract import chatter_native_update_blocked
+
+    if chatter_native_update_blocked(PROJECT_ROOT) and _update_preflight_handled(args):
+        return
+
     retarget_to_owning_install(PROJECT_ROOT)
     if _update_preflight_handled(args):
         return
