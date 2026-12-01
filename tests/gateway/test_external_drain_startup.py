@@ -23,6 +23,7 @@ async def test_startup_admission_before_recovery(tmp_path, monkeypatch, marker):
     runner = SimpleNamespace(
         _external_drain_active=False, _draining=False, _startup_parked_platforms=False,
         _start_install_faulthandler=Mock(),
+        _note_boot_platform_signature=AsyncMock(),
         _start_log_startup_environment=AsyncMock(),
         _abort_startup_if_shutdown_requested=AsyncMock(return_value=False),
         _start_check_access_policy=Mock(return_value=False),
