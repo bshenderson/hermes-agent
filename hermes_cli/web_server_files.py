@@ -396,6 +396,10 @@ def _dashboard_local_update_managed_externally() -> bool:
     """
     from hermes_cli.web_server import PROJECT_ROOT
     from hermes_cli.config import detect_install_method
+    from hermes_cli.update_contract import chatter_native_update_blocked
+
+    if chatter_native_update_blocked(PROJECT_ROOT):
+        return True
     if _default_hermes_root_is_opt_data():
         return True
     try:

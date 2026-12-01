@@ -8,6 +8,7 @@ use <command>" instead of a silent non-update), and exits 2 on CLI surfaces.
 from __future__ import annotations
 
 import logging
+import socket
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -79,12 +80,28 @@ def _steward_refusal(steward: str) -> UpdateRefusal:
     return UpdateRefusal(code=steward, message=steward_update_message(steward), update_command=command)
 
 
+CHATTER_RUNTIME_ROOT = Path("/usr/local/lib/hermes-agent")
+CHATTER_UPDATE_MESSAGE = (
+    "Native Hermes updates are disabled on Chatter. Use /hermes-runtime-update "
+    "for the governed runtime upgrade."
+)
+
+
+def chatter_native_update_blocked(project_root: Path) -> bool:
+    return socket.gethostname().split(".", 1)[0].lower() == "chatter" and (
+        project_root.resolve() == CHATTER_RUNTIME_ROOT
+    )
+
+
 def evaluate_update_admission(project_root: Path) -> Optional[UpdateRefusal]:
     """Return an :class:`UpdateRefusal` when in-place update must not run.
 
     ``None`` means the install is eligible for in-place update (git checkout or unknown-but-
     mutable). Never raises; on any internal error it falls back to the heuristic layer only.
     """
+    if chatter_native_update_blocked(project_root):
+        return UpdateRefusal("chatter-managed", CHATTER_UPDATE_MESSAGE, "/hermes-runtime-update")
+
     if is_commit_build(project_root):
         return UpdateRefusal("commit-build", COMMIT_BUILD_UPDATE_MESSAGE, "")
 

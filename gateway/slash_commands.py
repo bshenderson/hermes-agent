@@ -1377,6 +1377,11 @@ class GatewaySlashCommandsMixin(
 
         project_root = Path(project_root_str())
 
+        from hermes_cli.update_contract import CHATTER_UPDATE_MESSAGE, chatter_native_update_blocked
+
+        if chatter_native_update_blocked(project_root):
+            return CHATTER_UPDATE_MESSAGE
+
         # Not a git-managed install (docker/nix/desktop-app/source): refuse
         # with the steward's own update mechanism instead of git-pulling a
         # tree `hermes update` does not own.

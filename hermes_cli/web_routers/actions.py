@@ -244,6 +244,11 @@ async def update_hermes():
     if is_commit_build(_server_path("PROJECT_ROOT")):
         return _update_refused("commit-build", COMMIT_BUILD_UPDATE_MESSAGE, "")
 
+    from hermes_cli.update_contract import CHATTER_UPDATE_MESSAGE, chatter_native_update_blocked
+
+    if chatter_native_update_blocked(_server_path("PROJECT_ROOT")):
+        return _update_refused("chatter-managed", CHATTER_UPDATE_MESSAGE, "/hermes-runtime-update")
+
     if _dashboard_local_update_managed_externally():
         message = _MANAGED_EXTERNALLY_MESSAGE + " The built-in local updater is disabled here."
         # No runnable command exists here: the outer launcher/image owns updates.
