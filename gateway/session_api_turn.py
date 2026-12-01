@@ -433,7 +433,9 @@ def prepare_api_execution(authority, ref, payload):
     if data and isinstance(content, list):
         from gateway.session_api_media import restore_api_images
         content = restore_api_images(content, data.get('media') or [])
-    return {'adapter': adapter, 'settings': settings, 'history': data['history'] if data else None,
+    from gateway.session_authorities import served_profile_name
+    return {'adapter': adapter, 'profile': served_profile_name(authority.profile_id),
+            'settings': settings, 'history': data['history'] if data else None,
             'content': content, 'turn_author': data.get('turn_author') if data else None,
             'relay_metadata': data.get('relay_metadata') if data else None,
             'resume_unanswered': bool(data and data.get('resume_unanswered'))}
@@ -542,7 +544,7 @@ def api_runtime_locked():
     return current if current and current['settings'].get('confirmed_runtime_lock') else None
 
 
-def prepare_api_runtime(model, runtime_kwargs):
+def prepare_api_runtime(model, runtime_kwargs, user_config=None):
     current = api_execution.get()
     if current is None:
         return model, runtime_kwargs
@@ -551,9 +553,65 @@ def prepare_api_runtime(model, runtime_kwargs):
     configured = current['adapter']._model_routes.get(options.get('requested_model'))
     if configured and {k: v for k, v in configured.items() if k != 'api_key'} == route:
         route = configured
-    model, _, _, _ = current['adapter']._select_agent_runtime(runtime_kwargs, model,
+    model, session_override, request_model, request_provider = current['adapter']._select_agent_runtime(runtime_kwargs, model,
         requested_model=options.get('requested_model'), requested_provider=options.get('requested_provider'),
         route=route, session_model=options.get('session_model'),
         confirmed_runtime_lock=bool(options.get('confirmed_runtime_lock')),
         gateway_session_key=None, session_id=None)
-    return model, runtime_kwargs
+    from gateway.platforms.api_server_precision_availability import probe_local, select_elastic_runtime
+    config = (user_config or {}).get('api_server') or {}
+    base_url = str(runtime_kwargs.get('base_url') or '').rstrip('/')
+    selection = select_elastic_runtime(
+        enabled=(config.get('precision_elastic_first') is True
+                 and not current.get('resume_unanswered')),
+        profile=current.get('profile'), model=model, intent=config.get('precision_intent'),
+        explicit_selection=bool(session_override or request_model or request_provider or route
+                                or options.get('session_model') or options.get('confirmed_runtime_lock')
+                                or options.get('room_execution_policy')
+                                or base_url != 'http://127.0.0.1:8090/v1'),
+        probe=lambda selected: probe_local(base_url, selected),
+    )
+    current['precision_selection'] = selection
+    return (selection['model'] if selection else model), runtime_kwargs
+
+
+@contextmanager
+def api_precision_dispatch(agent, message, history):
+    current = api_execution.get()
+    selection = current.get('precision_selection') if current else None
+    if not selection:
+        yield
+        return
+    from gateway.platforms.api_server_precision_context import (
+        AvailabilityRefused, guard_prepared_request, prepare_requirement,
+    )
+    if agent.model != selection['model']:
+        raise AvailabilityRefused('Selected precision route changed before dispatch.')
+    required = prepare_requirement(agent, message, history)
+    if required > selection['context_length']:
+        raise AvailabilityRefused('Precision prepared context exceeds the selected window.')
+    previous = {}
+    missing = object()
+    overrides = dict(getattr(agent, 'request_overrides', {}) or {})
+    overrides['extra_body'] = {**(overrides.get('extra_body') or {}),
+                              'homelab_queue_timeout_seconds': 0,
+                              'homelab_required_context': required}
+    if selection['warm_only']:
+        overrides['extra_body']['homelab_precision_warm_only'] = True
+    attributes = {
+        'request_overrides': overrides,
+        '_hermes_precision_no_replay': True,
+        '_hermes_precision_context_window': selection['context_length'],
+        '_hermes_precision_context_guard': guard_prepared_request,
+    }
+    try:
+        for name, value in attributes.items():
+            previous[name] = getattr(agent, name, missing)
+            setattr(agent, name, value)
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is missing:
+                delattr(agent, name)
+            else:
+                setattr(agent, name, value)
