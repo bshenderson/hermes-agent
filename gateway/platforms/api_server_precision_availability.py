@@ -12,6 +12,7 @@ from urllib.parse import quote
 PROFILES = frozenset({'homelab-coordinator', 'homelab-coding', 'homelab-ops',
                       'ops-admin', 'ops-engineer', 'ops-monitor'})
 MODELS = frozenset({'operator-default', 'precision-default'})
+ELASTIC_ENTRY_MODELS = MODELS | {'precision-responsive'}
 CLOUD_PROVIDER = 'openai-codex'
 CLOUD_MODEL = 'gpt-6.1-sol'
 ELASTIC_MODEL = 'gemma4-31b-nvfp4-64k'
@@ -56,7 +57,7 @@ def select_elastic_runtime(*, enabled, profile, model, explicit_selection, inten
     Intent belongs to the producer configuration, never inferred from user text.
     Existing cloud grants remain solely in select_runtime, not this path.
     """
-    if enabled is not True or profile not in PROFILES or model not in MODELS or explicit_selection:
+    if enabled is not True or profile not in PROFILES or model not in ELASTIC_ENTRY_MODELS or explicit_selection:
         return None
     if intent not in {'responsive', 'substantial'}:
         raise AvailabilityRefused('Precision producer intent must be responsive or substantial. No model or tools dispatched.')

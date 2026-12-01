@@ -325,3 +325,18 @@ def test_local_grant_is_exact_six_profiles_and_strict_optin(profile, enabled):
     else:
         assert result is None
         probe.assert_not_called()
+
+@pytest.mark.parametrize('busy, expected', [(False, GEMMA), (True, SPARKY)])
+def test_responsive_alias_enters_local_selector(constructor, monkeypatch, busy, expected):
+    import gateway.run as api
+    monkeypatch.setattr(api, '_resolve_gateway_model', lambda: 'precision-responsive')
+    probe = constructor[3]
+    probe.side_effect = lambda _url, model: {
+        'available': model != GEMMA or not busy,
+        'reason': 'capacity_busy' if model == GEMMA and busy else 'ready',
+        'context_length': 262144,
+    }
+    agent = create(constructor)
+    assert agent.model == expected
+    assert [call.args[1] for call in probe.call_args_list] == ([GEMMA, SPARKY] if busy else [GEMMA])
+    constructor[4].assert_not_called()
