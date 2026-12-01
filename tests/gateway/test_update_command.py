@@ -188,6 +188,7 @@ class TestUpdateCommandPlatformGate:
         Discord users.
         """
 
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         # Make sure the plugin registry is populated so the fallback fires.
         from hermes_cli.plugins import PluginManager
         PluginManager().discover_and_load(force=True)
@@ -199,7 +200,6 @@ class TestUpdateCommandPlatformGate:
         runner = _make_runner()
         event = _make_event(platform=Platform.DISCORD)
         monkeypatch.setenv("HERMES_MANAGED", "")
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
 
         with patch("subprocess.Popen"):
