@@ -6,6 +6,7 @@ review does not wait for the slowest sibling."""
 from __future__ import annotations
 
 import contextvars
+from contextlib import ExitStack
 import json
 import logging
 import time
@@ -58,6 +59,7 @@ class _Batch:
     # The delegation.auto_resume scheduler's continue: refused instead of run inline when it cannot detach (its
     # caller is not a turn, so a joined result would never reach the parent).
     detached_only: bool = False
+    media_capacity: bool = False
 
     def owner_kwargs(self) -> dict[str, Any]:
         """Steer/stop authority of the originating session, passed to every child run."""
@@ -68,7 +70,19 @@ class _Batch:
 
     def run_child(self, i: int, task: dict[str, Any], child: Any) -> dict[str, Any]:
         from tools.delegate_tool import _run_single_child
-        return _run_single_child(task_index=i, goal=task["goal"], child=child, parent_agent=self.parent_agent, **self.owner_kwargs())
+        kwargs = self.owner_kwargs()
+        with ExitStack() as cleanup:
+            if self.media_capacity:
+                from tools.delegate_media_capacity import acquire_slot
+                slot = acquire_slot(child.model) if child.model == self.parent_agent.model else None
+                if slot is None:
+                    entry = _fabricated_entry(i, "error", "Media child capacity unavailable", child)
+                    _release_unstarted_child(self, child)
+                    return entry
+                cleanup.callback(slot.close)
+                kwargs["media_cleanup"] = cleanup
+            return _run_single_child(task_index=i, goal=task["goal"], child=child,
+                                     parent_agent=self.parent_agent, **kwargs)
 
 
 def _announce_batch(parent_agent, n_tasks: int, live_deleg_id: Optional[str]) -> None:

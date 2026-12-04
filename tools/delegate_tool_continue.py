@@ -170,6 +170,11 @@ def _start(
     from tools.delegation_live_log import create_live_transcripts
 
     route = spec["route"]
+    media_capacity = delegate_tool_config._load_config().get("media_route_capacity") is True
+    if media_capacity:
+        from tools.delegate_media_capacity import free_slots
+        if spec.get("model") != parent_agent.model or not free_slots(parent_agent.model):
+            return None, "Media continuation requires the original parent route and a free child slot."
     if run_origin == "auto":  # the scheduler has no turn to join a result into: it only ever detaches
         from tools.delegate_tool_dispatch import _resolve_async_wake_sid
         origin = _capture_origin()
@@ -217,7 +222,7 @@ def _start(
     batch = _Batch(
         task_list, [(0, task_list[0], children[0][2])], parent_agent, route.creds, None, "leaf",
         _get_max_concurrent_children(), live_id, writers, paths, *origin, time.monotonic(), live_home=live_home,
-        detached_only=run_origin == "auto",
+        detached_only=run_origin == "auto", media_capacity=media_capacity,
     )
     return _run_batch(batch, background), None
 

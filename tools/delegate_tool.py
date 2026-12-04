@@ -428,7 +428,7 @@ def _build_child_agent(
 
 def _run_single_child(
     task_index: int, goal: str, child=None, parent_agent=None, *, owner_session_id: Optional[str] = None,
-    owner_transport: Any = None, owner_session_record: Any = None, **_kwargs,
+    owner_transport: Any = None, owner_session_record: Any = None, media_cleanup=None, **_kwargs,
 ) -> dict[str, Any]:
     """Run a pre-built child agent (called from a worker thread) and return its result entry.
 
@@ -511,7 +511,8 @@ def _run_single_child(
             preview=str(exc), summary=str(exc), status="failed",
         ))
     finally:
-        run.cleanup(heartbeat=heartbeat, child_pool=child_pool, leased_cred_id=leased_cred_id, close_deferred=_child_close_deferred)
+        run.cleanup(heartbeat=heartbeat, child_pool=child_pool, leased_cred_id=leased_cred_id, close_deferred=_child_close_deferred,
+                    media_cleanup=media_cleanup)
 
 
 def _credential_overrides(creds: dict[str, Any], routing_cfg: dict[str, Any]) -> dict[str, Any]:
@@ -701,6 +702,12 @@ def delegate_task(
             max_iterations, default_max_iter,
         )
     max_children = _get_max_concurrent_children()
+    media_capacity = cfg.get("media_route_capacity") is True
+    if media_capacity:
+        from tools.delegate_media_capacity import free_slots
+        max_children = min(max_children, free_slots(parent_agent.model))
+        if not max_children:
+            return tool_error("No admitted child slot is available on the selected Media engine.")
     task_list, err = _normalize_task_list(goal, context, tasks, output_schema, top_role, max_children)
     if not err:
         task_schemas, err = _coerce_task_schemas(task_list, output_schema)
@@ -763,7 +770,7 @@ def delegate_task(
     batch = _Batch(
         task_list, children, parent_agent, creds, context, top_role, max_children,
         live_deleg_id, live_writers, live_paths, *origin, overall_start,
-        live_home=_live_home, refused=refused,
+        live_home=_live_home, refused=refused, media_capacity=media_capacity,
     )
     return _run_batch(batch, background)
 

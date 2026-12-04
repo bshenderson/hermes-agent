@@ -1267,7 +1267,7 @@ class _ChildRun:
                 complete_kwargs["cost_usd"] = float(_cost_usd)
         _safe_progress(self.child_progress_cb, "subagent.complete", **redact_child_result(complete_kwargs, force=False))
 
-    def cleanup(self, *, heartbeat: _Heartbeat, child_pool: Any, leased_cred_id: Any, close_deferred: bool) -> None:
+    def cleanup(self, *, heartbeat: _Heartbeat, child_pool: Any, leased_cred_id: Any, close_deferred: bool, media_cleanup=None) -> None:
         """Finally-path teardown (idempotent, never raises). Order matters: stop heartbeat → drop registry entry →
         release credential lease → restore the parent's process-global tool names → detach from the parent's
         interrupt list → close the child (unless a timed-out worker still owns it) → pop the child's Relay scope if
@@ -1302,7 +1302,17 @@ class _ChildRun:
                 _mark_subagent_resumable(self.subagent_id, retained)
 
         if close_deferred:
-            _defer_close_after_timeout(child, self.deferred_future, cleanup=finish)
+            if media_cleanup is not None:
+                # Transfer dispatch's position to the terminal cleanup owner.
+                retained_slot = media_cleanup.pop_all()
+
+                def finish_with_slot():
+                    with retained_slot:
+                        finish()
+
+                _defer_close_after_timeout(child, self.deferred_future, cleanup=finish_with_slot)
+            else:
+                _defer_close_after_timeout(child, self.deferred_future, cleanup=finish)
         else:
             finish()
 
