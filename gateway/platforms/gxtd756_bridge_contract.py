@@ -9,6 +9,7 @@ import urllib.request
 
 PATH = "/v1/media/krea2-bridge/proof"
 OPERATION = "gxtd803-switch-krea2-20261209t0100z-a1"
+PILOT_OPERATION = "gxtd803-switch-krea2-20261210t0100z-a1"
 MODE = "proof-only"
 PILOT_MODE = "pilot-media"
 PILOT_ACTIONS = ("submit", "retrieve")
@@ -70,9 +71,17 @@ def authenticated(data, signature, key, edge):
     return value
 
 
+def operation_for(mode):
+    if mode == PILOT_MODE:
+        return PILOT_OPERATION
+    if mode == MODE:
+        return OPERATION
+    raise Refusal("unknown Media bridge mode")
+
+
 def validate(value, subject, now, mode=MODE):
     intents = PILOT_ACTIONS if mode == PILOT_MODE else ("bind", "reconnect")
-    if (set(value) != REQUEST or value["operation"] != OPERATION or value["mode"] != mode
+    if (set(value) != REQUEST or value["operation"] != operation_for(mode) or value["mode"] != mode
             or value["intent"] not in intents
             or not isinstance(value["request_id"], str) or not UUID.fullmatch(value["request_id"])
             or type(value["issued_at"]) is not int or not 0 <= now - value["issued_at"] <= TTL):

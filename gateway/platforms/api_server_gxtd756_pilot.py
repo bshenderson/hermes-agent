@@ -8,12 +8,12 @@ import subprocess
 
 from agent.chat_location import native_context, sign_context
 from gateway.platforms.gxtd756_bridge_contract import (
-    HEX, LIMIT, OPERATION, PILOT_RESPONSE_LIMIT, Refusal, read_secret,
+    HEX, LIMIT, PILOT_OPERATION, PILOT_RESPONSE_LIMIT, Refusal, read_secret,
 )
 
 ROOT = "/usr/local/share/git/repos/homelab"
 PYTHON = "/usr/local/lib/hermes-agent/venv/bin/python"
-ATTEMPT = Path("/data/homelab-qualification/krea2-jabber2") / OPERATION
+ATTEMPT = Path("/data/homelab-qualification/krea2-jabber2") / PILOT_OPERATION
 LAUNCH = "/usr/local/share/git/review/homelab/krea2-node2-pilot-review-751747cb0fdf/node2-launch.json"
 
 
@@ -32,7 +32,7 @@ def private_json(path):
 
 def bind(origin, selected, approval, approval_sha, now, intent):
     requester = {"subject": origin["subject"], "chat": origin["chat"], "message": origin["user_message"]}
-    if (selected != {"operation": OPERATION, "origin": origin} or approval.get("operation") != OPERATION
+    if (selected != {"operation": PILOT_OPERATION, "origin": origin} or approval.get("operation") != PILOT_OPERATION
             or approval.get("requester") != requester or not HEX.fullmatch(approval_sha)):
         raise Refusal("pilot binding differs")
     if intent == "submit":
@@ -50,7 +50,7 @@ def signed_invocation(origin, approval, approval_sha, intent, *, key, bearer, no
     requester = approval["requester"]
     if sha256(bearer.encode()).hexdigest() != approval["bearer_sha256"]:
         raise Refusal("pilot credential differs")
-    body = {"operation": OPERATION, "approval_sha256": approval_sha, "intent": intent}
+    body = {"operation": PILOT_OPERATION, "approval_sha256": approval_sha, "intent": intent}
     turn = native_context(user_id=requester["subject"], metadata={
         "chat_id": requester["chat"], "message_id": origin["assistant_message"],
         "user_message_id": requester["message"],
