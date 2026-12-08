@@ -1608,6 +1608,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         routes.extend(http_routes(self))
         from gateway.platforms.api_server_source_citations import http_routes as citation_routes
         routes.extend(citation_routes(self))
+        from gateway.platforms.api_server_gxtd756_proof import http_routes as media_proof_routes
+        routes.extend(media_proof_routes(self))
         if _CRON_AVAILABLE:
             # Chronos fire webhook (NAS -> agent): authenticated by a NAS-minted JWT.
             routes.append(("POST", "/api/cron/fire", self._handle_cron_fire))
