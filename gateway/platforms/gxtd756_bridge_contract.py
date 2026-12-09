@@ -9,7 +9,7 @@ import urllib.request
 
 PATH = "/v1/media/krea2-bridge/proof"
 OPERATION = "gxtd803-switch-krea2-20261209t0100z-a1"
-PILOT_OPERATION = "gxtd803-switch-krea2-20261209t0000z-a1"
+PILOT_OPERATION = "gxtd803-switch-krea2-20261209t0045z-a1"
 MODE = "proof-only"
 PILOT_MODE = "pilot-media"
 PILOT_ACTIONS = ("submit", "retrieve")
