@@ -148,7 +148,8 @@ class SQLiteSessionBindingRepository:
             entry=receipt["entry"], declared_key=receipt.get("declared_key"),
             storage_source=receipt.get("storage_source", "api_server"),
             room_identity=tuple(identity) if identity is not None else None,
-            room_generation=int(receipt.get("room_generation", 0)))
+            room_generation=int(receipt.get("room_generation", 0)),
+            archive_owner=tuple(receipt["archive_owner"]) if "archive_owner" in receipt else None)
 
     def declared_session(self, declared_key: str) -> Optional[SessionId]:
         with refused():

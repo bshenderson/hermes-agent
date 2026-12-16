@@ -10,6 +10,8 @@ import asyncio
 import hashlib
 import json
 
+from agent.owned_chat_history import OwnedChatHistory
+
 
 class ArchiveChatError(ValueError):
     def __init__(self, message, status=409):
@@ -47,7 +49,7 @@ def _claim(store, sid, origin, profile, history, enabled, explicit_header):
     if explicit_header:
         raise ArchiveChatError('Authenticated archive chats use their own native history', 400)
     if row is not None:
-        if _owner(row) != expected:
+        if not OwnedChatHistory(sid, *expected).matches_row(store, row):
             raise ArchiveChatError('Authenticated archive chat owner mismatch')
         return True
     if history:
@@ -68,7 +70,8 @@ def _validate_owner(store, sid, origin, profile):
     from persistence.conversation.sessions import SessionId
 
     row = store.sessions.get(SessionId(sid))
-    if row is None or _owner(row) != (profile, origin['subject_id'], origin['chat_id']):
+    owner = OwnedChatHistory(owned_session_id(origin, profile), profile, origin['subject_id'], origin['chat_id'])
+    if not owner.matches_row(store, row):
         raise ArchiveChatError('Authenticated archive chat continuation owner mismatch')
     if store.coordination.active_turn_lease_holder(session_id=SessionId(sid)):
         raise ArchiveChatError('Authenticated archive chat is busy')

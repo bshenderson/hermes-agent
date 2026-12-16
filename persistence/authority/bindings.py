@@ -252,6 +252,7 @@ class ApiBinding:
     storage_source: str = "api_server"
     room_identity: Optional[tuple[str, str, str, str]] = None
     room_generation: int = 0
+    archive_owner: Optional[tuple[str, str, str]] = None
 
 
 @runtime_checkable

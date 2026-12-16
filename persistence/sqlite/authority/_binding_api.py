@@ -60,9 +60,13 @@ def bind_api(holder, *, epoch, session_id, route, storage_source, title, declare
                 raise AuthorityRefusal('admission_conflict')
             conn.execute('INSERT INTO state_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING',
                          (_DECLARED_PREFIX + declared_key, session_id))
-        row = conn.execute('SELECT source,session_key,title FROM sessions WHERE id=?', (session_id,)).fetchone()
+        row = conn.execute('SELECT source,session_key,title,profile_name,user_id,chat_id FROM sessions WHERE id=?', (session_id,)).fetchone()
         if row is not None and row['source'] != storage_source:
             raise AuthorityRefusal('permission_denied')
+        # Retain the pre-existing native owner in the same transaction that stamps
+        # API peer fields. The routing row and its receipt still describe the API.
+        if row is not None and session_id.startswith('owui-archive-') and storage_source == 'api_server':
+            receipt['archive_owner'] = [row['profile_name'], row['user_id'], row['chat_id']]
         if storage_source == 'bot_room':
             if row is not None and row['title'] != title:
                 raise AuthorityRefusal('admission_conflict')

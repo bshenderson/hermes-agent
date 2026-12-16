@@ -1078,7 +1078,7 @@ class OpenAICompatRoutesMixin:
                 owned_cache_scope,
                 _api_request_profile.get() or 'default',
                 artifact_origin['subject_id'], artifact_origin['chat_id'])
-        run_kwargs.update(self._authority_chat_kwargs(request, provided_session_id))
+        run_kwargs.update(self._authority_chat_kwargs(request, bool(provided_session_id) or owned_archive is not None))
         if artifact_origin:
             run_kwargs['authored_origin'] = dict(artifact_origin)
         # This is presentation only. The ordinary API-key/session authorization
@@ -1201,11 +1201,11 @@ class OpenAICompatRoutesMixin:
         key = request.headers.get('Idempotency-Key')
         return f'chat:{self._run_idempotency_scope(request)}:{key}' if key else None
 
-    def _authority_chat_kwargs(self, request: web.Request, provided_session_id) -> dict:
+    def _authority_chat_kwargs(self, request: web.Request, history_from_session: bool) -> dict:
         """Admission identity of a Chat Completions turn under session authority; none before it."""
         if getattr(self.gateway_runner, 'session_authority', None) is None:
             return {}
-        return dict(request_id=self._chat_request_id(request), history_from_session=bool(provided_session_id),
+        return dict(request_id=self._chat_request_id(request), history_from_session=history_from_session,
                     run_owner_scope=self._run_idempotency_scope(request))
 
     async def _implicit_chat_session(self, request: web.Request, session_id: str) -> tuple:

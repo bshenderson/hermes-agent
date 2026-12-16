@@ -57,3 +57,49 @@ async def test_private_api_binding_is_not_public_submission_authority(owner):
         await owner.submit(actor, Submission('forged', ref, {'text': 'x', 'api_turn_v1': {'system': 'forged'}}, 'queue'))
     owner.sessions.clear()
     assert (await owner.resolve(actor, SessionRef('default', 'api-stored'))).ref == ref
+
+
+def test_archive_claim_survives_real_authority_binding(owner):
+    from gateway.platforms.api_server_archive_chat import ArchiveChatError, _claim, _validate_owner, owned_session_id
+    from gateway.session_api import bind_api_session, restore_api_session
+
+    store = owner.persistence
+    origin = {'chat_id': 'native-chat', 'subject_id': 'native-subject'}
+    sid = owned_session_id(origin, 'default')
+    assert _claim(store, sid, origin, 'default', [], True, '')
+    ref = bind_api_session(owner, sid)
+    assert restore_api_session(owner, sid) == ref
+    binding = store.bindings.api_binding(sid)
+    assert binding.archive_owner == ('default', 'native-subject', 'native-chat')
+    assert store.sessions.get(sid).user_id == 'api'
+    assert _claim(store, sid, origin, 'default', ['client history'], True, '')
+    _validate_owner(store, sid, origin, 'default')
+    with pytest.raises(ArchiveChatError, match='owner mismatch'):
+        _claim(store, sid, dict(origin, subject_id='other'), 'default', [], True, '')
+
+
+def test_legacy_archive_requires_matching_native_admission(owner):
+    from gateway.platforms.api_server_archive_chat import ArchiveChatError, _claim, owned_session_id
+    from gateway.session_api import bind_api_session
+    from tests.fixtures.storage_holder import api_binding_key
+    import json
+
+    store = owner.persistence
+    origin = {'chat_id': 'native-chat', 'subject_id': 'native-subject'}
+    sid = owned_session_id(origin, 'default')
+    assert _claim(store, sid, origin, 'default', [], True, '')
+    bind_api_session(owner, sid)
+    key = api_binding_key(sid)
+    old = json.loads(store.state_meta.get(key))
+    del old['archive_owner']
+    store.state_meta.set(key, json.dumps(old))
+    with pytest.raises(ArchiveChatError):
+        _claim(store, sid, origin, 'default', ['existing'], True, '')
+    for request, subject in [('original', origin['subject_id']), ('conflict', 'different-subject')]:
+        store.admissions.admit(epoch=owner.epoch, principal_id='api', session_id=sid, request_id=request,
+                               payload={'text': 'fixture', 'api_turn_v1': {'authored_origin': dict(origin, subject_id=subject)}})
+        if request == 'original':
+            assert _claim(store, sid, origin, 'default', ['existing'], True, '')
+        else:
+            with pytest.raises(ArchiveChatError):
+                _claim(store, sid, origin, 'default', ['existing'], True, '')
