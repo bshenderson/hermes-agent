@@ -2227,6 +2227,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         user_config = _load_gateway_config()
         from gateway.platforms.api_server_precision_availability import (
             AvailabilityRefused, probe_local, select_runtime, select_elastic_runtime)
+        from gateway.platforms.coordinator_precision import applies as coordinator_precision
+        profile = precision_availability_profile or _api_request_profile.get()
         precision_config = user_config.get('api_server') or {}
         elastic_first = precision_config.get('precision_elastic_first') is True
         try:
@@ -2237,7 +2239,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 # Executor workers do not inherit the request ContextVar. The
                 # caller passes only the profile captured at authenticated ingress.
                 profile=precision_availability_profile or _api_request_profile.get(), model=model,
-                explicit_selection=bool(confirmed_runtime_lock or session_override or session_model
+                explicit_selection=bool((coordinator_precision(profile, model) and
+                    (not precision_availability_eligible or room_dispatch or
+                     (precision_context and not isinstance(precision_context[0], str))))
+                    or confirmed_runtime_lock or session_override or session_model
                     or request_model or request_provider or route
                     or str(runtime_kwargs.get('base_url')).rstrip('/') != 'http://127.0.0.1:8090/v1'),
                 probe=lambda selected: probe_local(runtime_kwargs.get('base_url'), selected),
@@ -2307,12 +2312,16 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             constrain_agent(agent, domain_tool_policy)
             if elastic_first and precision_selection and precision_context is not None:
                 from gateway.platforms.api_server_precision_context import qualify_selection
+                if precision_selection.get('coordinator'):
+                    from gateway.platforms.coordinator_precision import output_limit
+                    agent.max_tokens = output_limit(user_config, agent)
                 precision_selection = qualify_selection(
                     agent, precision_context,
                     profile=precision_availability_profile or _api_request_profile.get(),
                     model='precision-default', intent=precision_config.get('precision_intent'),
                     base_url=runtime_kwargs.get('base_url'), api_key=runtime_kwargs.get('api_key'),
-                    api_mode=runtime_kwargs.get('api_mode'))
+                    api_mode=runtime_kwargs.get('api_mode'),
+                    **({'selected': precision_selection} if precision_selection.get('coordinator') else {}))
                 model = precision_selection['model']
                 if _request_reasoning_config(model_options) is not None:
                     agent.reasoning_config = request_reasoning_config
@@ -2331,6 +2340,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             overrides['extra_body'] = {**(overrides.get('extra_body') or {}), 'homelab_queue_timeout_seconds': 0}
             if 'required_context' in precision_selection:
                 overrides['extra_body']['homelab_required_context'] = precision_selection['required_context']
+            if precision_selection.get('elastic_pin'):
+                overrides['extra_body']['homelab_elastic_worker'] = precision_selection['elastic_pin']
             if precision_selection.get('warm_only'):
                 overrides['extra_body']['homelab_precision_warm_only'] = True
             agent.request_overrides = overrides

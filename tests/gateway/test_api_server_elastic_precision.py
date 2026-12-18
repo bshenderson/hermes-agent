@@ -284,7 +284,7 @@ def test_explicit_alternatives_and_lyf_never_enter_precision(model):
     from gateway.platforms.api_server_precision_availability import select_elastic_runtime
     probe = Mock(side_effect=AssertionError('no selector normalization'))
     assert select_elastic_runtime(enabled=True, profile='homelab-coordinator', model=model,
-        explicit_selection=False, intent='responsive', probe=probe) is None
+        explicit_selection=(model == 'qwen38-27b-nvfp4-256k'), intent='responsive', probe=probe) is None
     probe.assert_not_called()
 
 

@@ -40,11 +40,11 @@ def prepare_requirement(agent, user_message, history):
         agent._cached_system_prompt = None
 
 
-def qualify_selection(agent, context, *, profile, model, intent, base_url, api_key, api_mode):
+def qualify_selection(agent, context, *, profile, model, intent, base_url, api_key, api_mode, selected=None):
     from gateway.platforms.api_server_precision_availability import probe_local, select_elastic_runtime
 
     required = prepare_requirement(agent, *context)
-    selection = select_elastic_runtime(
+    selection = selected or select_elastic_runtime(
         enabled=True, profile=profile, model=model, explicit_selection=False,
         intent=intent, required_context=required,
         probe=lambda candidate: probe_local(base_url, candidate),

@@ -9,6 +9,8 @@ import http.client
 import json
 from urllib.parse import quote
 
+from gateway.platforms import coordinator_precision
+
 PROFILES = frozenset({'homelab-coordinator', 'homelab-coding', 'homelab-ops',
                       'ops-admin', 'ops-engineer', 'ops-monitor'})
 MODELS = frozenset({'operator-default', 'precision-default'})
@@ -25,7 +27,11 @@ class AvailabilityRefused(RuntimeError):
 
 def probe_local(base_url, model):
     """Read a fixed loopback origin only: no bearer, redirect or prompt transport."""
-    if str(base_url).rstrip('/') != 'http://127.0.0.1:8090/v1' or model not in MODELS | {ELASTIC_MODEL, GPTOSS_MODEL}:
+    if str(base_url).rstrip('/') != 'http://127.0.0.1:8090/v1':
+        raise ValueError('unsupported admission origin')
+    if model in coordinator_precision.ROUTES:
+        return coordinator_precision.observe(model)
+    if model not in MODELS | {ELASTIC_MODEL, GPTOSS_MODEL}:
         raise ValueError('unsupported admission destination')
     def unique(pairs):
         out = {}
@@ -57,7 +63,9 @@ def select_elastic_runtime(*, enabled, profile, model, explicit_selection, inten
     Intent belongs to the producer configuration, never inferred from user text.
     Existing cloud grants remain solely in select_runtime, not this path.
     """
-    if enabled is not True or profile not in PROFILES or model not in ELASTIC_ENTRY_MODELS or explicit_selection:
+    coordinator = coordinator_precision.applies(profile, model) and intent == 'responsive'
+    if enabled is not True or profile not in PROFILES or explicit_selection or (
+            not coordinator and model not in ELASTIC_ENTRY_MODELS):
         return None
     if intent not in {'responsive', 'substantial'}:
         raise AvailabilityRefused('Precision producer intent must be responsive or substantial. No model or tools dispatched.')
@@ -67,6 +75,8 @@ def select_elastic_runtime(*, enabled, profile, model, explicit_selection, inten
     # Substantial producers keep their direct-resident policy; no cold loading.
     resident = ('precision-default', GPTOSS_MODEL)
     candidates = (ELASTIC_MODEL, *resident) if intent == 'responsive' else resident
+    if coordinator:
+        candidates = tuple(coordinator_precision.ROUTES)
     for candidate in candidates:
         try:
             observed = probe(candidate)
@@ -76,10 +86,21 @@ def select_elastic_runtime(*, enabled, profile, model, explicit_selection, inten
             window = observed.get('context_length')
             if required_context is not None and (type(window) is not int or window < required_context):
                 continue
+            if coordinator:
+                if type(window) is not int or window < coordinator_precision.WINDOW:
+                    continue
+                if candidate == coordinator_precision.ELASTIC and not observed.get('elastic_pin'):
+                    continue
+                return {'model': candidate, 'runtime': None, 'local_no_wait': True, 'warm_only': False,
+                        'context_length': min(window, coordinator_precision.WINDOW),
+                        'elastic_pin': observed.get('elastic_pin'), 'coordinator': True,
+                        'notice': f'Precision route: {candidate}; selected before execution.'}
             return {'model': candidate, 'runtime': None, 'local_no_wait': True,
                     'context_length': window,
                     'warm_only': candidate == ELASTIC_MODEL,
                     'notice': f'Precision route: {candidate} ({intent}); selected before execution. Later contention refuses without route replay.'}
+    if coordinator:
+        raise AvailabilityRefused('Coordinator precision capacity unavailable. No model or tools dispatched.')
     raise AvailabilityRefused('Precision service unavailable; Gemma/Qwen/GPT-OSS not ready. No model or tools dispatched.')
 
 

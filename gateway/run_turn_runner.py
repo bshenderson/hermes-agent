@@ -1410,7 +1410,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             pending_primary_auth = take_pending_primary_auth_failure()
             resolved_route = route_snapshot(runtime_kwargs)
             from gateway.session_api_turn import prepare_api_runtime
-            model, runtime_kwargs = prepare_api_runtime(model, runtime_kwargs, ctx.user_config)
+            model, runtime_kwargs = prepare_api_runtime(
+                model, runtime_kwargs, ctx.user_config, fresh=not ctx.history, session_key=ctx.session_key,
+                policy_pinned=bool(policy and policy.model))
             if policy and policy.model and not pending_fallback_notice:
                 # The frozen route's model, unless resolution just fell back: the fallback entry's
                 # model is the one this agent must send (#112600).

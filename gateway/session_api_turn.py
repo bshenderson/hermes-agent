@@ -544,7 +544,7 @@ def api_runtime_locked():
     return current if current and current['settings'].get('confirmed_runtime_lock') else None
 
 
-def prepare_api_runtime(model, runtime_kwargs, user_config=None):
+def prepare_api_runtime(model, runtime_kwargs, user_config=None, *, fresh=True, session_key=None, policy_pinned=False):
     current = api_execution.get()
     if current is None:
         return model, runtime_kwargs
@@ -553,11 +553,13 @@ def prepare_api_runtime(model, runtime_kwargs, user_config=None):
     configured = current['adapter']._model_routes.get(options.get('requested_model'))
     if configured and {k: v for k, v in configured.items() if k != 'api_key'} == route:
         route = configured
+    from gateway.platforms.coordinator_precision import applies
+    coordinator = applies(current.get('profile'), model)
     model, session_override, request_model, request_provider = current['adapter']._select_agent_runtime(runtime_kwargs, model,
         requested_model=options.get('requested_model'), requested_provider=options.get('requested_provider'),
         route=route, session_model=options.get('session_model'),
         confirmed_runtime_lock=bool(options.get('confirmed_runtime_lock')),
-        gateway_session_key=None, session_id=None)
+        gateway_session_key=session_key if coordinator else None, session_id=None)
     from gateway.platforms.api_server_precision_availability import probe_local, select_elastic_runtime
     config = (user_config or {}).get('api_server') or {}
     base_url = str(runtime_kwargs.get('base_url') or '').rstrip('/')
@@ -565,7 +567,9 @@ def prepare_api_runtime(model, runtime_kwargs, user_config=None):
         enabled=(config.get('precision_elastic_first') is True
                  and not current.get('resume_unanswered')),
         profile=current.get('profile'), model=model, intent=config.get('precision_intent'),
-        explicit_selection=bool(session_override or request_model or request_provider or route
+        explicit_selection=bool((coordinator and (not fresh or policy_pinned or current.get('history')
+                                or not isinstance(current.get('content'), str))) or
+                                session_override or request_model or request_provider or route
                                 or options.get('session_model') or options.get('confirmed_runtime_lock')
                                 or options.get('room_execution_policy')
                                 or base_url != 'http://127.0.0.1:8090/v1'),
@@ -596,6 +600,9 @@ def api_precision_dispatch(agent, message, history, user_config=None):
         requested_provider=getattr(agent, 'requested_provider', ''),
         base_url=getattr(agent, 'base_url', ''), explicit=getattr(agent, 'max_tokens', None),
     )
+    if selection.get('coordinator') and limit is None:
+        from gateway.platforms.coordinator_precision import OUTPUT_RESERVE
+        limit = OUTPUT_RESERVE
     try:
         previous['max_tokens'] = getattr(agent, 'max_tokens', missing)
         agent.max_tokens = limit
@@ -605,6 +612,8 @@ def api_precision_dispatch(agent, message, history, user_config=None):
         overrides['extra_body'] = {**(overrides.get('extra_body') or {}),
                                   'homelab_queue_timeout_seconds': 0,
                                   'homelab_required_context': required}
+        if selection.get('elastic_pin'):
+            overrides['extra_body']['homelab_elastic_worker'] = selection['elastic_pin']
         if selection['warm_only']:
             overrides['extra_body']['homelab_precision_warm_only'] = True
         attributes = {
