@@ -144,6 +144,7 @@ class CompactionWindowMixin:
 
     def _assemble_with_archive_list(
         self, messages: list[dict[str, Any]], start: int, end: int, scan: Any, summary: str,
+        *, archive_budget=None, reframe=None,
     ) -> list[dict[str, Any]]:
         """``_assemble_compressed`` with every archive a replaced row named, that neither the kept head and tail
         nor the generated summary still name, listed in the summary row: the summarizer never saw the pointers
@@ -161,9 +162,18 @@ class CompactionWindowMixin:
                 else self._strip_context_summary_handoff_message(msg)) is not None
         )
         # What the committed transcript really keeps: assembly drops standalone handoffs from the head and tail.
-        kept = [*self._assemble_head(messages, start), {"content": summary},
-                *self._assemble_tail(messages, end, scan.tail_start, scan.summary_indices)]
-        return self._assemble_compressed(messages, start, end, scan, summary + archive_list_for_summary(named, kept))
+        kept_rows = [*self._assemble_head(messages, start),
+                     *self._assemble_tail(messages, end, scan.tail_start, scan.summary_indices)]
+        listing = archive_list_for_summary(named, [*kept_rows, {"content": summary}])
+        if listing and archive_budget is not None:
+            from agent.context_compressor import _SUMMARY_END_MARKER
+            if len((summary + listing + "\n\n" + _SUMMARY_END_MARKER).encode()) > archive_budget:
+                from tools.tool_result_storage import write_archive_index
+                # Reframing may clip prose which named an archive. Only a kept
+                # transcript row can exempt a path from the out-of-line index.
+                listing = write_archive_index(archive_list_for_summary(named, kept_rows))
+                summary = reframe(archive_budget - len(listing.encode()), kept_rows)
+        return self._assemble_compressed(messages, start, end, scan, summary + listing)
 
     def _offload_window_results(
         self, plan: list[dict[str, Any]], start: int, end: int,

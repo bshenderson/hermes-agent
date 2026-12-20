@@ -56,3 +56,20 @@ def test_mid_iteration_error_keeps_every_archive(busy_home, monkeypatch, error):
     assert referenced_archive_refs(busy_home) is None
     assert _sweep_archive_dir(archive_dir, time.time() - 3600) == 0
     assert {p.name for p in archive_dir.iterdir()} == {"0.json", "20000.json", "orphan.json"}
+
+
+def test_nested_archive_index_is_home_scoped_and_tampering_holds_cleanup(tmp_path, monkeypatch):
+    from tools.tool_result_storage import expand_archive_indexes, pruned_archive_refs, write_archive_index
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("TERMINAL_ENV", "local")
+    child = write_archive_index("Archived tool output:\n- ~/cache/pruned/original.txt")
+    parent = write_archive_index(child)
+    root = pruned_archive_refs([{"content": parent}])
+    nested = pruned_archive_refs([{"content": child}])
+    assert expand_archive_indexes(tmp_path, root) == root | nested | {"cache/pruned/original.txt"}
+    with pytest.raises(FileNotFoundError):
+        expand_archive_indexes(tmp_path / "other-profile", root)
+    (tmp_path / next(iter(nested))).write_text("changed")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        expand_archive_indexes(tmp_path, root)

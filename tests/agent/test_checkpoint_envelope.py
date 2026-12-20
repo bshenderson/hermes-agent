@@ -237,3 +237,66 @@ def test_trusted_events_survive_or_refuse(compressor, monkeypatch, oversized):
     else:
         assert not compressor._last_compress_aborted, compressor._last_summary_error
         assert decode_events(carrier(actual)) == [event]
+
+
+def test_many_tool_archives_fit_and_remain_readable_after_reopen(compressor, monkeypatch, tmp_path):
+    from pathlib import Path
+    from tests.agent.test_compaction_archive_once import _transcript
+    from tests.fixtures.storage_seed import seed_messages, seed_session
+    from persistence_assembly import open_persistence, profile_scope
+    from tools.tool_result_storage import cleanup_spillover_cache, pruned_archive_refs
+
+    monkeypatch.setenv("TERMINAL_ENV", "local")
+    rows = _transcript(n=340, chars=1250)
+    before = copy.deepcopy(rows)
+    compressor._session_id = "tool-heavy-fixture"
+    monkeypatch.setattr(compressor, '_call_summary_llm', lambda *_: '## Overview\n' + '界' * 12000)
+    compacted = compressor.compress(rows, force=True)
+    assert not compressor._last_compress_aborted, compressor._last_summary_error
+    assert rows == before
+    text = carrier(compacted)
+    assert len(text.encode()) <= 24576
+    direct = pruned_archive_refs(compacted)
+    index, = (tmp_path / ref for ref in direct if Path(ref).name.startswith("archive-index-"))
+    entries = pruned_archive_refs([{"content": index.read_text()}])
+    archived = {str(p.relative_to(tmp_path)) for p in index.parent.iterdir()}
+    assert len(entries) > 300
+    assert entries | direct == archived
+    assert { (tmp_path / ref).read_text() for ref in entries } <= {
+        row['content'] for row in rows if row['role'] == 'tool'
+    }
+    with open_persistence(profile_scope(home=tmp_path), eager=True) as store:
+        seed_session(store, "tool-heavy-fixture", "cli")
+        seed_messages(store, "tool-heavy-fixture", *(m for m in compacted if m["role"] != "system"))
+    import os
+    from persistence.conversation.sessions import SessionId
+    from session_retention import collect_retired_spillover
+    for ref in archived:
+        os.utime(tmp_path / ref, (1, 1))
+    assert cleanup_spillover_cache(max_age_hours=1) == 0
+    assert all((tmp_path / ref).is_file() for ref in archived)
+
+    with open_persistence(profile_scope(home=tmp_path), eager=True) as store:
+        shared = min(entries)
+        seed_session(store, "sibling", "cli")
+        seed_messages(store, "sibling", {"role": "user", "content": shared})
+        store.sessions.delete(SessionId("tool-heavy-fixture"), media_root=tmp_path / "media")
+        collect_retired_spillover(store, tmp_path)
+        assert {str(path.relative_to(tmp_path)) for path in index.parent.iterdir()} == {shared}
+
+
+def test_index_write_failure_preserves_original_transcript(compressor, monkeypatch):
+    from tests.agent.test_compaction_archive_once import _transcript
+    from tools import tool_result_storage as storage
+
+    monkeypatch.setenv("TERMINAL_ENV", "local")
+    rows = _transcript(n=30, chars=1250)
+    before = copy.deepcopy(rows)
+    monkeypatch.setattr(compressor, "_call_summary_llm", lambda *_: "x" * 30000)
+    write = storage._write_to_spillover
+    def reject_index(body, name, *args, **kwargs):
+        return None if name.startswith("archive-index-") else write(body, name, *args, **kwargs)
+    monkeypatch.setattr(storage, "_write_to_spillover", reject_index)
+    assert compressor.compress(rows, force=True) == before
+    assert compressor._last_compress_aborted
+    assert compressor._last_compression_telemetry["summary_error_code"] == "archive_index_unavailable"

@@ -323,7 +323,7 @@ COMPRESSED_SUMMARY_HAS_USER_TURN_KEY = "_compressed_summary_has_user_turn"
 # ``_handoff_only_content`` moved to ``session_rules.turns``: transcript readers (gateway, tools,
 # persistence) need it without importing the compressor. Re-exported at this path because the
 # preservation/source-quote modules and their tests resolve it here.
-from session_rules.turns import _handoff_only_content  # noqa: E402,F401
+from session_rules.turns import _handoff_only_content
 # Only micro markers may be superseded/defragged/rehydrated: a batch marker's
 # content is NOT in the rolling micro summary, so rewriting one destroys history.
 MICRO_COMPACT_MARKER_KEY = "_micro_compact_marker"
@@ -5238,15 +5238,20 @@ Write only the summary body. Do not include any preamble or prefix."""
                 telemetry, turns_to_summarize, compress_end - compress_start, feasibility_skip,
             )
         # Phase 4: Assemble compressed message list
+        unframed_summary = summary
+
+        def reframe(limit, kept_rows):
+            if best_effort:
+                return frame_best_effort(self, unframed_summary, source_records, limit, kept_messages=kept_rows)
+            return frame_summary(self, unframed_summary, source_records, limit)
+
         if preservation_budget:
             self._checkpoint_diagnostic('framing', limit=preservation_budget['output_tokens'])
             try:
-                summary = (frame_best_effort(
-                    self, summary, source_records, preservation_budget['output_tokens'],
-                    kept_messages=self._assemble_head(messages, compress_start) + self._assemble_tail(
-                        messages, compress_end, scan.tail_start, scan.summary_indices))
-                           if best_effort else
-                           frame_summary(self, summary, source_records, preservation_budget['output_tokens']))
+                summary = reframe(
+                    preservation_budget['output_tokens'], self._assemble_head(messages, compress_start)
+                    + self._assemble_tail(messages, compress_end, scan.tail_start, scan.summary_indices),
+                )
             except CompressionBudgetError as error:
                 refuse_replacement(self, preservation_previous_summary, error)
                 return canonical_messages
@@ -5259,7 +5264,15 @@ Write only the summary body. Do not include any preamble or prefix."""
                 refuse_replacement(self, preservation_previous_summary, error)
                 return canonical_messages
         messages, pruned_count = self._commit_window(canonical_messages, plan, pruned_count, compress_start, compress_end)
-        compressed = self._assemble_with_archive_list(messages, compress_start, compress_end, scan, summary)
+        try:
+            compressed = self._assemble_with_archive_list(
+                messages, compress_start, compress_end, scan, summary,
+                archive_budget=preservation_budget["output_tokens"] if preservation_budget else None,
+                reframe=reframe,
+            )
+        except CompressionBudgetError as error:
+            refuse_replacement(self, preservation_previous_summary, error)
+            return canonical_messages
         result = self._finalize_compressed(compressed, canonical_messages, n_messages, spare_pending_images, pruned_count)
         if preservation_budget:
             try:

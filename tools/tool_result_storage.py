@@ -12,6 +12,7 @@ import math
 import os
 import re
 import shlex
+import stat
 import tempfile
 import threading
 import time
@@ -114,7 +115,10 @@ def referenced_archive_refs(home) -> set | None:
                 refs.update(archive_refs_in_text(content, api_content))
     except (OSError, *STORE_FAILURES):
         return None
-    return refs
+    try:
+        return expand_archive_indexes(home, refs)
+    except (OSError, ValueError):
+        return None  # unknown ownership: keep files and pending retirement candidates
 
 
 def cleanup_spillover_cache(max_age_hours: int | None = None) -> int:
@@ -513,6 +517,59 @@ def archive_list_for_summary(named: set[str], kept: list[dict[str, Any]]) -> str
     home = get_hermes_home()
     return "\n\n" + ARCHIVE_LIST_HEADING + "".join(
         f"\n- {_archive_stub_path(str(home / ref))}" for ref in sorted(missing))
+
+
+_INDEX_NAME = re.compile(r"archive-index-[0-9a-f]{32}-([0-9a-f]{64})\.txt")
+
+
+def write_archive_index(listing: str) -> str:
+    """Publish a verified, private-to-this-home recovery list before promising it in a handoff."""
+    import uuid
+    from agent.compression_budget import CompressionBudgetError
+
+    digest = hashlib.sha256(listing.encode()).hexdigest()
+    name = f"archive-index-{uuid.uuid4().hex}-{digest}.txt"
+    if _archive_backend() is None:
+        raise CompressionBudgetError("archive index unavailable")
+    path = _write_to_spillover(listing, name, PRUNED_SUBDIR, exclusive=True)
+    if path is None:
+        raise CompressionBudgetError("archive index unavailable")
+    return "\n\n" + ARCHIVE_LIST_HEADING + f"\n- {_archive_stub_path(path)}"
+
+
+def expand_archive_indexes(home, roots: set[str], *, retiring=False) -> set[str]:
+    """Include pruned originals reachable through generated recovery lists in this home."""
+    refs = set(roots)
+    pending = list(roots)
+    while pending:
+        ref = pending.pop()
+        directory, _, name = ref.rpartition("/")
+        match = _INDEX_NAME.fullmatch(name) if directory == PRUNED_SUBDIR else None
+        if match is None:
+            continue
+        # Only read a regular index in this home's prune directory. A changed
+        # index cannot establish ownership of any paths it now names.
+        try:
+            path = home / directory / name
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("invalid archive index type")
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            fd = os.open(path, flags)
+        except FileNotFoundError:
+            if retiring:
+                continue  # already retired, possibly in a prior partial pass
+            raise
+        with os.fdopen(fd, "rb") as stream:
+            if not os.path.samestat(info, os.fstat(fd)):
+                raise ValueError("archive index replaced")
+            data = stream.read()
+        if hashlib.sha256(data).hexdigest() != match.group(1):
+            raise ValueError("archive index digest mismatch")
+        children = pruned_archive_refs([{"content": data.decode("utf-8")}]) - refs
+        refs.update(children)
+        pending.extend(children)
+    return refs
 
 
 def discard_archives(paths: list[str]) -> None:

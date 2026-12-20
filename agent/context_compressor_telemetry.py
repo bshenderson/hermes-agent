@@ -80,7 +80,8 @@ class CompressionTelemetryMixin:
         if error is not None:
             from agent.compression_budget import CompressionBudgetError
             codes = {'mandatory checkpoint exceeds output byte budget': 'mandatory_byte_limit',
-                     'final checkpoint exceeds output byte budget': 'checkpoint_byte_limit'}
+                     'final checkpoint exceeds output byte budget': 'checkpoint_byte_limit',
+                     'archive index unavailable': 'archive_index_unavailable'}
             t['summary_error_code'] = codes.get(str(error),
                 'budget_refusal' if isinstance(error, CompressionBudgetError) else
                 'native_output_length' if t.get('aux_finish_reason') == 'length' else 'summary_failure')
