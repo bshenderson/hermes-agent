@@ -943,6 +943,17 @@ class OpenAICompatRoutesMixin:
             except (ValueError, TypeError, KeyError):
                 return _invalid_request("Invalid authenticated Media turn")
             body.pop("hermes_media_context", None)
+        if "hermes_verified_edit_source" in body:
+            return _invalid_request("Unverified Media edit control")
+        if "hermes_media_edit_attestation" in body:
+            from agent.media_request_action import verify_edit_attestation
+            token = body.pop("hermes_media_edit_attestation")
+            if not messages or messages[-1].get("role") != "user" or media_file_turn is None:
+                return _invalid_request("Invalid verified Media edit request")
+            try:
+                media_file_turn["verified_edit"] = verify_edit_attestation(token, media_file_turn, messages[-1].get("content"))
+            except ValueError:
+                return _invalid_request("Invalid verified Media edit request")
 
         system_prompt, conversation_messages, messages_err = _parse_chat_messages(messages)
         if messages_err is not None:
