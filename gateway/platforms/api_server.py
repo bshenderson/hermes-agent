@@ -3712,7 +3712,15 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         (``agent.session_persistence.adopt_unanswered_turn``; #115325)."""
         if getattr(self.gateway_runner, "session_authority", None) is not None:
             from gateway.session_api_turn import run_api_turn
+            media_edit = None
+            if media_file_turn is not None and 'verified_edit' in media_file_turn:
+                from gateway.session_api_media_edit import admitted_edit
+                media_edit = admitted_edit(media_file_turn)
+                # The deterministic action consumes exact signed user text, before optional
+                # authored-file delivery guidance was appended for a model.
+                user_message = media_request_prompt
             return await run_api_turn(self, user_message=user_message, conversation_history=conversation_history,
+                media_edit=media_edit,
                 ephemeral_system_prompt=ephemeral_system_prompt, session_id=session_id,
                 stream_delta_callback=stream_delta_callback, tool_progress_callback=tool_progress_callback,
                 tool_start_callback=tool_start_callback, tool_complete_callback=tool_complete_callback,

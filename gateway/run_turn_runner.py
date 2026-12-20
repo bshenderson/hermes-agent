@@ -1117,6 +1117,14 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 kwargs["moa_config"] = ctx.moa_config
             from gateway.session_onboarding import arm_onboarding_turn
             prelude = arm_onboarding_turn(agent, self._approval_owner, agent_history)
+            if api is not None and 'media_edit' in api:
+                from agent.media_request_action import build_prelude
+                from persistence.core.errors import AuthorityRefusal
+                if prelude is not None or not _accepts_keyword(agent.run_conversation, "prelude"):
+                    raise AuthorityRefusal('permission_denied')
+                prelude = build_prelude(agent, profile=api['profile'], turn=api['media_edit'], prompt=api['content'])
+                if prelude is None:
+                    raise AuthorityRefusal('permission_denied')
             if prelude is not None and _accepts_keyword(agent.run_conversation, "prelude"):
                 kwargs["prelude"] = prelude
             if persist_user_timestamp_override is not None:

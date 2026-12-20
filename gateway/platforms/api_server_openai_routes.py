@@ -1057,8 +1057,8 @@ class OpenAICompatRoutesMixin:
             session_id = 'owui-domain-' + domain_scope
             gateway_session_key = 'owui-domain:' + domain_scope
         if media_file_turn is not None:
-            import hashlib
-            media_scope = hashlib.sha256(json.dumps([media_file_turn["subject"], media_file_turn["chat_id"]]).encode()).hexdigest()[:32]
+            from gateway.session_api_media_edit import media_session_scope
+            media_scope = media_session_scope(media_file_turn["subject"], media_file_turn["chat_id"])
             session_id = "owui-media-" + media_scope
             gateway_session_key = "owui-media:" + media_scope
         completion_id = f"chatcmpl-{uuid.uuid4().hex[:29]}"

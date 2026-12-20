@@ -102,6 +102,8 @@ def build_prelude(agent, *, profile, turn, prompt):
         return PreludeFinal(text)
 
     def steps():
+        if edit and time.time() >= min(edit['exp'], turn['expires_at']):
+            return terminal('The verified edit expired before execution. No edit was submitted.')
         names = {t.get('function', {}).get('name') for t in getattr(agent, 'tools', []) if isinstance(t, dict)}
         if not {'media_match_workflow', 'media_workflows', 'media_generate'} <= names:
             return terminal('The governed Media tools are unavailable; no image was submitted.')

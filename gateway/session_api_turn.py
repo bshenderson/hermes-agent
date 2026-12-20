@@ -58,7 +58,7 @@ def check_api_turn(authority, ref, payload):
         # 'browser_control' is accepted and ignored: admissions persisted while the removed
         # browser-extension control existed may carry it and must still recover.
         if (set(data) - {'history', 'settings', 'turn_author', 'media', 'run_owner_scope', 'browser_control',
-                         'relay_metadata', 'resume_unanswered', 'authored_origin'}
+                         'relay_metadata', 'resume_unanswered', 'authored_origin', 'media_edit'}
                 or data.get('resume_unanswered', True) is not True
                 or not {'history', 'settings'} <= set(data)
                 or not isinstance(data.get('relay_metadata', {}), dict)
@@ -173,6 +173,13 @@ def admit_api_steps(adapter, **kwargs):
         settings['route'] = {k: v for k, v in route.items() if k != 'api_key'}
     payload = json.loads(canonical_json({'text': kwargs['user_message'], 'api_turn_v1': {
         'history': None if kwargs.get('history_from_session') else kwargs['conversation_history'], 'settings': settings}}))
+    if kwargs.get('media_edit') is not None:
+        from gateway.session_api_media_edit import restore_edit
+        from gateway.session_authorities import served_profile_name
+        binding = kwargs['media_edit']
+        restore_edit(binding, profile=served_profile_name(authority.profile_id), session_id=sid,
+                     prompt=payload['text'], principal_id='api')
+        payload['api_turn_v1']['media_edit'] = binding
     run_owner_scope = kwargs.get('run_owner_scope')
     if kwargs.get('authored_origin') is not None:
         # Authenticated ingress only; not request JSON or reusable session settings.
@@ -425,7 +432,7 @@ def observe_api_controls(admitted, sink):
             events.observers.discard(observer)
 
 
-def prepare_api_execution(authority, ref, payload):
+def prepare_api_execution(authority, ref, payload, *, principal_id=None):
     adapter = check_api_turn(authority, ref, payload)
     data = payload.get('api_turn_v1')
     settings = data['settings'] if data else api_settings(authority, ref)
@@ -434,11 +441,17 @@ def prepare_api_execution(authority, ref, payload):
         from gateway.session_api_media import restore_api_images
         content = restore_api_images(content, data.get('media') or [])
     from gateway.session_authorities import served_profile_name
-    return {'adapter': adapter, 'profile': served_profile_name(authority.profile_id),
+    profile = served_profile_name(authority.profile_id)
+    execution = {'adapter': adapter, 'profile': profile,
             'settings': settings, 'history': data['history'] if data else None,
             'content': content, 'turn_author': data.get('turn_author') if data else None,
             'relay_metadata': data.get('relay_metadata') if data else None,
             'resume_unanswered': bool(data and data.get('resume_unanswered'))}
+    if data and 'media_edit' in data:
+        from gateway.session_api_media_edit import restore_edit
+        execution['media_edit'] = restore_edit(data['media_edit'], profile=profile, session_id=ref.session_id,
+                                               prompt=content, principal_id=principal_id)
+    return execution
 
 
 def _api_observers(authority, session_id):
