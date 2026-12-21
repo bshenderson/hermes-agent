@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tools.delegate_tool_child_run import _SchemaOutcome, _build_result_entry
+from agent.subagents.child_run import _SchemaOutcome, _build_result_entry
 
 
 def call(identity, tool='execute_code'):
@@ -77,7 +77,7 @@ def test_partial_failure_keeps_known_subset_without_claiming_total():
 
 
 def test_missing_transcript_on_failure_is_not_zero_work():
-    from tools.delegate_tool_child_run import _ChildRun
+    from agent.subagents.child_run import _ChildRun
     run = _ChildRun(SimpleNamespace(), None, 0, 'fixture', None, None)
     entry = run.attach_worktree({'status': 'failed', 'duration_seconds': 7})
     accounting = entry['execution_accounting']

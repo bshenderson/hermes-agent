@@ -19,13 +19,16 @@ def _effective(child: Any) -> dict[str, Any]:
 
 
 def capture(child: Any, route: Any) -> None:
-    requested = route.requested if route.requested is not None else route.routing_cfg
-    raw = route.routing_cfg.get("execution_identity")
-    identity = raw if isinstance(raw, dict) and route.profile_home is None else {}
+    routing_cfg = getattr(route, "routing_cfg", None) or {}
+    requested = getattr(route, "requested", None)
+    if requested is None:
+        requested = routing_cfg
+    raw = routing_cfg.get("execution_identity")
+    identity = raw if isinstance(raw, dict) and getattr(route, "profile_home", None) is None else {}
     child._delegate_execution_manifest = {
         "version": 1,
         "claim_type": "runtime_observation",
-        "backend": route.backend,
+        "backend": getattr(route, "backend", None),
         "requested": {key: _text(requested.get(key)) for key in ("model", "provider", "profile")},
         "resolved": _effective(child),
         # Client model names do not establish native weights or an admission epoch.
@@ -56,7 +59,7 @@ def capture_workspace(child: Any, task_id: str, *, isolated: bool = False, workt
         return
     cwd = None
     if not isolated:
-        from tools.delegate_tool_routes import child_profile_scope
+        from agent.subagents.routes import child_profile_scope
         from tools.terminal_tool import get_session_cwd
         with child_profile_scope(child):
             cwd = _text(get_session_cwd(task_id))

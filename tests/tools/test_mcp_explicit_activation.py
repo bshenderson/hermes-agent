@@ -4,16 +4,17 @@ from unittest.mock import Mock
 
 
 def test_explicit_activation_only_wakes_enabled_cold_deferred(monkeypatch):
-    from tools import mcp_tool_discovery as d, mcp_tool as core
+    from tools.mcp import manager as d, models
+    store = models.get_runtime_store()
     monkeypatch.setattr(d, '_owner_secret_scope', nullcontext)
     monkeypatch.setattr(d._config, '_load_mcp_config', lambda: {
         'mail': {'lazy': True}, 'disabled': {'enabled': False}, 'foreign': {'lazy': True}})
     monkeypatch.setattr(d, '_server_key', lambda n: ('owner', n))
-    monkeypatch.setattr(core, '_lazy_server_configs', {
+    monkeypatch.setattr(store, 'lazy_configs', {
         ('owner', 'mail'): {}, ('owner', 'disabled'): {}, ('other', 'foreign'): {}})
-    monkeypatch.setattr(core, '_servers', {})
-    monkeypatch.setattr(core, '_server_connecting', set())
-    monkeypatch.setattr(core, '_server_connect_errors', {
+    monkeypatch.setattr(store, 'servers', {})
+    monkeypatch.setattr(store, 'connecting', set())
+    monkeypatch.setattr(store, 'connect_errors', {
         ('owner', 'mail'): 'deferred: schema cache unavailable; reconnect explicitly',
         ('owner', 'disabled'): 'deferred: schema cache unavailable; reconnect explicitly'})
     wake = Mock(return_value=True)
@@ -23,14 +24,15 @@ def test_explicit_activation_only_wakes_enabled_cold_deferred(monkeypatch):
 
 
 def test_explicit_activation_preserves_failure_and_live_servers(monkeypatch):
-    from tools import mcp_tool_discovery as d, mcp_tool as core
+    from tools.mcp import manager as d, models
+    store = models.get_runtime_store()
     monkeypatch.setattr(d, '_owner_secret_scope', nullcontext)
     monkeypatch.setattr(d._config, '_load_mcp_config', lambda: {'mail': {}, 'failed': {}})
     monkeypatch.setattr(d, '_server_key', lambda n: n)
-    monkeypatch.setattr(core, '_lazy_server_configs', {'mail': {}, 'failed': {}})
-    monkeypatch.setattr(core, '_servers', {'mail': object()})
-    monkeypatch.setattr(core, '_server_connecting', set())
-    monkeypatch.setattr(core, '_server_connect_errors', {'failed': 'connection refused'})
+    monkeypatch.setattr(store, 'lazy_configs', {'mail': {}, 'failed': {}})
+    monkeypatch.setattr(store, 'servers', {'mail': object()})
+    monkeypatch.setattr(store, 'connecting', set())
+    monkeypatch.setattr(store, 'connect_errors', {'failed': 'connection refused'})
     wake = Mock()
     monkeypatch.setattr(d, '_ensure_lazy_server_connected', wake)
     assert d.activate_deferred_mcp_servers() == []
@@ -38,7 +40,7 @@ def test_explicit_activation_preserves_failure_and_live_servers(monkeypatch):
 
 
 def test_zero_ttl_still_expires(tmp_path, monkeypatch):
-    from tools import mcp_schema_cache as c
+    from tools.mcp import schema as c
     monkeypatch.setattr(c, '_cache_path', lambda: tmp_path / 'cache.json')
     c.write_cache_entry('mail', 'fixture', tools=[], ttl_ms=0)
     assert c.get_cached_entry('mail', 'fixture') is None
@@ -48,7 +50,7 @@ def test_gateway_reload_activates_before_reporting_unavailable(monkeypatch):
     import asyncio
     from types import SimpleNamespace
     from gateway import session_ancillary as gateway
-    from tools import mcp_tool_discovery as d
+    from tools.mcp import manager as d
     ready = []
     monkeypatch.setattr(d, 'reconcile_mcp_servers_with_config',
                         lambda: {'added': [], 'removed': [], 'pending': []})
@@ -69,14 +71,17 @@ def test_gateway_reload_activates_before_reporting_unavailable(monkeypatch):
     assert 'unavailable' not in result
 
 
-def test_gateway_confirmation_does_not_activate(monkeypatch):
+def test_gateway_confirmation_does_not_activate(tmp_path, monkeypatch):
     import asyncio
     from types import SimpleNamespace
     from gateway import session_ancillary as gateway
-    from tools import mcp_tool_discovery as d
+    from tools.mcp import manager as d
     wake = Mock()
     monkeypatch.setattr(d, 'activate_deferred_mcp_servers', wake)
-    connection = SimpleNamespace(actor=SimpleNamespace(capabilities={'session:control'}))
+    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False),
+                             _mcp_reload_refresh_cached_agents=lambda *args: None)
+    connection = SimpleNamespace(actor=SimpleNamespace(capabilities={'session:control'}),
+                                 authority=SimpleNamespace(runner=runner, profile_id=str(tmp_path)))
     result = asyncio.run(gateway.reload_mcp(connection, None, {}))
     assert result['status'] == 'confirm_required'
     wake.assert_not_called()

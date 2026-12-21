@@ -244,7 +244,7 @@ def test_many_tool_archives_fit_and_remain_readable_after_reopen(compressor, mon
     from tests.agent.test_compaction_archive_once import _transcript
     from tests.fixtures.storage_seed import seed_messages, seed_session
     from persistence_assembly import open_persistence, profile_scope
-    from tools.tool_result_storage import cleanup_spillover_cache, pruned_archive_refs
+    from tools.results import cleanup_spillover_cache, pruned_archive_refs
 
     monkeypatch.setenv("TERMINAL_ENV", "local")
     rows = _transcript(n=340, chars=1250)

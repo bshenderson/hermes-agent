@@ -63,9 +63,9 @@ def test_local_session_reads_report_this_session_and_refuse_their_write_forms(tm
                     break
                 assert time.monotonic() < deadline, ('warm turn never settled', snap)
                 await asyncio.sleep(.1)
-            for command in ('usage', 'insights', 'profile', 'topup', 'diff', 'memory', 'kanban list',
+            for command in ('usage', 'insights', 'profile', 'billing topup', 'diff', 'memory', 'kanban list',
                             'suggestions', 'bundles', 'usage reset', 'kanban create x',
-                            'suggestions catalog', 'agents', 'sessions', 'platform',
+                            'suggestions catalog', 'agents', 'resume', 'platforms pause telegram',
                             'toolsets', 'platforms', 'skills pending', 'skills reject nope', 'skills install x',
                             'memory reject nope'):
                 try:
@@ -89,7 +89,7 @@ def test_local_session_reads_report_this_session_and_refuse_their_write_forms(tm
     assert 'reads-model' in out['usage'] and 'API calls: 1' in out['usage'], out['usage']
     assert '**Sessions:** 1' in out['insights'] and '**Messages:** 2' in out['insights'], out['insights']
     assert str(home) in out['profile'] and out['dispatch profile'] == out['profile'], out['profile']
-    assert 'Nous' in out['topup'], out['topup']
+    assert 'Nous' in out['billing topup'], out['billing topup']
     # Workspace report: the session's frozen cwd.
     assert 'SESSION_CWD_MARKER.txt' in out['diff'], out['diff']
     # Review queues and boards, read-only views.
@@ -97,7 +97,7 @@ def test_local_session_reads_report_this_session_and_refuse_their_write_forms(tm
     assert out['kanban list'] == '(no matching tasks)', out['kanban list']
     assert 'No suggested automations' in out['suggestions'], out['suggestions']
     assert str(home / 'skill-bundles') in out['bundles'], out['bundles']
-    # Reports with no messaging handler: the classic CLI's text for this session's toolsets.
+    # Reports with no messaging handler: the classic CLI's text for this session's tools.toolsets.
     assert '(*) todo ' in out['toolsets'] and '    web ' in out['toolsets'], out['toolsets']
     assert 'Telegram' in out['platforms'] and 'TELEGRAM_BOT_TOKEN' in out['platforms'], out['platforms']
     # The skill write-approval queue: the messaging handler's review verbs; the hub stays refused.
@@ -109,7 +109,7 @@ def test_local_session_reads_report_this_session_and_refuse_their_write_forms(tm
     # run: tests/gateway/test_session_setting_commands.py).
     # The /memory write forms are controls (tests/gateway/test_session_memory_review.py).
     for command in ('usage reset', 'kanban create x', 'suggestions catalog',
-                    'agents', 'sessions', 'platform'):
+                    'agents', 'resume', 'platforms pause telegram'):
         assert out[command] == 'unsupported_command', (command, out[command])
     assert (home / 'config.yaml').read_text() == config
     assert not os.path.exists(home / 'cron' / 'jobs.json') or 'catalog' not in (home / 'cron' / 'jobs.json').read_text()

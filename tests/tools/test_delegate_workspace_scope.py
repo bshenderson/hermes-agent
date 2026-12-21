@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 from agent.runtime_cwd import reset_session_cwd, set_session_cwd
-from tools.delegate_tool_progress import _resolve_workspace_hint
+from agent.subagents.progress import _resolve_workspace_hint
 
 
 def test_session_workspace_precedes_profile_terminal_default(tmp_path, monkeypatch):
@@ -19,12 +19,12 @@ def test_session_workspace_precedes_profile_terminal_default(tmp_path, monkeypat
 
 
 def test_seed_workspace_without_parent_terminal_uses_session_directory(tmp_path, monkeypatch):
-    from tools.delegate_tool_child_run import _ChildRun
+    from agent.subagents.child_run import _ChildRun
     from tools.terminal_tool import clear_session_cwd, get_session_cwd
 
     session = tmp_path / "session"
     session.mkdir()
-    monkeypatch.setattr("tools.delegate_tool_child_run._create_isolated_worktree", lambda *args: None)
+    monkeypatch.setattr("agent.subagents.child_run._create_isolated_worktree", lambda *args: None)
     monkeypatch.setattr("tools.terminal_tool.register_container_alias", lambda *args: None)
     parent_id, child_id = "g850-parent-no-terminal", "g850-child-no-terminal"
     clear_session_cwd(parent_id)
@@ -42,10 +42,10 @@ def test_seed_workspace_without_parent_terminal_uses_session_directory(tmp_path,
 
 
 def test_seed_workspace_preserves_parent_cd_and_child_isolation(tmp_path, monkeypatch):
-    from tools.delegate_tool_child_run import _ChildRun
+    from agent.subagents.child_run import _ChildRun
     from tools.terminal_tool import clear_session_cwd, get_session_cwd, record_session_cwd
 
-    monkeypatch.setattr("tools.delegate_tool_child_run._create_isolated_worktree", lambda *args: None)
+    monkeypatch.setattr("agent.subagents.child_run._create_isolated_worktree", lambda *args: None)
     monkeypatch.setattr("tools.terminal_tool.register_container_alias", lambda *args: None)
     parent_id, child_id = "g850-parent-cd", "g850-child-cd"
     record_session_cwd(parent_id, str(tmp_path))
@@ -64,13 +64,13 @@ def test_seed_workspace_preserves_parent_cd_and_child_isolation(tmp_path, monkey
 
 
 def test_context_only_child_does_not_inherit_workspace(tmp_path, monkeypatch):
-    from tools.delegate_tool_child_run import _ChildRun
+    from agent.subagents.child_run import _ChildRun
     from tools.terminal_tool import clear_session_cwd, get_session_cwd
 
     def forbidden(*args):
         raise AssertionError("isolated child must not resolve parent workspace")
 
-    monkeypatch.setattr("tools.delegate_tool_progress._resolve_workspace_hint", forbidden)
+    monkeypatch.setattr("agent.subagents.progress._resolve_workspace_hint", forbidden)
     child_id = "g850-context-only"
     clear_session_cwd(child_id)
     token = set_session_cwd(str(tmp_path))

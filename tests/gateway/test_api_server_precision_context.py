@@ -102,7 +102,7 @@ def test_prepare_only_does_not_persist_tool_pin():
     agent._persist_disabled = False
     persist_tools = Mock(side_effect=AssertionError('preparation must not write tool pins'))
     history = [{'role': 'user', 'content': 'prior'}, {'role': 'assistant', 'content': 'done'}]
-    import tools.mcp_tool_agent as mcp
+    import agent.tool_snapshot as mcp
     from unittest.mock import patch
     with patch.object(mcp, 'persist_agent_tool_names', persist_tools), \
          patch.object(loop, '_persist_system_prompt'):
@@ -126,7 +126,7 @@ def test_stored_valid_restore_with_missing_pin_respects_prepare_only():
     from unittest.mock import Mock, patch
     from tests.agent.test_system_prompt_restore import _make_agent
     from agent import conversation_loop as loop
-    import tools.mcp_tool_agent as mcp
+    import agent.tool_snapshot as mcp
     stored = ('SYSTEM BODY\n\nModel: test-model\nProvider: openrouter\nPlatform: cli')
     db = Mock()
     # No 'tool_names' key at all: the missing-pin (legacy/swept) row state.
@@ -156,7 +156,7 @@ def test_prepared_prompt_build_is_consumed_once_by_the_normal_turn():
     from agent import conversation_loop as loop
     from unittest.mock import Mock, patch
     agent = _make_agent()
-    import tools.mcp_tool_agent as mcp
+    import agent.tool_snapshot as mcp
     with patch.object(mcp, 'persist_agent_tool_names'), patch.object(loop, '_persist_system_prompt'):
         loop._restore_or_build_system_prompt(agent, None, [], prepare_only=True)
     assert agent._cached_system_prompt == 'BUILT_PROMPT'
@@ -175,7 +175,7 @@ def test_stash_invalidates_when_model_identity_moves():
     from agent import conversation_loop as loop
     from unittest.mock import patch
     agent = _make_agent()
-    import tools.mcp_tool_agent as mcp
+    import agent.tool_snapshot as mcp
     with patch.object(mcp, 'persist_agent_tool_names'), patch.object(loop, '_persist_system_prompt'):
         loop._restore_or_build_system_prompt(agent, None, [], prepare_only=True)
     agent._cached_system_prompt = None
@@ -197,7 +197,7 @@ def test_bot_chat_stale_capability_prices_stored_prompt_without_refresh(monkeypa
     refresh = Mock(side_effect=AssertionError('preparation must not refresh tools'))
     clear = Mock(side_effect=AssertionError('preparation must not clear the global skills cache'))
     record = Mock(side_effect=AssertionError('preparation must not record a cache break'))
-    import tools.mcp_tool_agent as mcp
+    import agent.tool_snapshot as mcp
     with patch.object(loop, '_refresh_bot_chat_tools', refresh), \
          patch('agent.prompt_builder.clear_skills_system_prompt_cache', clear), \
          patch.object(loop, 'record_cache_break', record), \
@@ -221,7 +221,7 @@ def test_rebuild_telemetry_recorded_once_across_preparation_and_normal_turn():
     from unittest.mock import patch
     agent = _make_agent()
     history = [{'role': 'user', 'content': 'prior'}, {'role': 'assistant', 'content': 'done'}]
-    import tools.mcp_tool_agent as mcp
+    import agent.tool_snapshot as mcp
     with patch.object(mcp, 'persist_agent_tool_names'), patch.object(loop, '_persist_system_prompt'), \
          patch.object(loop, 'record_prompt_rebuild') as record:
         loop._restore_or_build_system_prompt(agent, None, history, prepare_only=True)

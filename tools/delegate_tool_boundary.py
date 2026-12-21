@@ -10,7 +10,7 @@ def _target_delegation(profile_home: Path | None) -> dict:
     if profile_home is None:
         return {}
     from hermes_cli.config import load_config_readonly
-    from tools.delegate_tool_routes import delegated_profile_scope
+    from agent.subagents.routes import delegated_profile_scope
 
     with delegated_profile_scope(profile_home):
         delegation = load_config_readonly().get('delegation') or {}

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.tools.test_delegation_route_fields import _construct, _spawn
+from tests.agent.subagents.test_delegation_route_fields import _construct, _spawn
 
 _CAPTURED_PLUGIN = Path(__file__).resolve().parents[3] / 'homelab/infra/hermes/specialist-support/advanced-delegation'
 PLUGIN = (_CAPTURED_PLUGIN if _CAPTURED_PLUGIN.is_dir() else Path(os.environ.get('GXTD850_PLUGIN_ROOT',

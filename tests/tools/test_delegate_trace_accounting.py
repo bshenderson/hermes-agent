@@ -1,7 +1,7 @@
 """Retained transcript rows are not unique tool dispatches (GXTD-850)."""
 from copy import deepcopy
 
-from tools.delegate_tool_child_run import _build_tool_trace
+from agent.subagents.child_run import _build_tool_trace
 
 
 def call(identity, name='read_file'):
@@ -44,7 +44,7 @@ def test_conflicting_identity_retains_both_calls_without_mispairing():
 
 def test_result_consumer_preserves_partial_and_uses_unique_trace():
     from types import SimpleNamespace
-    from tools.delegate_tool_child_run import _build_result_entry, _SchemaOutcome
+    from agent.subagents.child_run import _build_result_entry, _SchemaOutcome
 
     result = {'final_response': 'Partial findings; artifact still needs review',
               'completed': False, 'api_calls': 50, 'turn_exit_reason': 'max_iterations',

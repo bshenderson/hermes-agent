@@ -9,7 +9,7 @@ from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
 from persistence.core.errors import TransientStoreError
 from persistence_assembly import open_persistence, profile_scope
-from tools.tool_result_storage import _sweep_archive_dir, referenced_archive_refs
+from tools.results import _sweep_archive_dir, referenced_archive_refs
 
 
 @pytest.fixture
@@ -59,7 +59,7 @@ def test_mid_iteration_error_keeps_every_archive(busy_home, monkeypatch, error):
 
 
 def test_nested_archive_index_is_home_scoped_and_tampering_holds_cleanup(tmp_path, monkeypatch):
-    from tools.tool_result_storage import expand_archive_indexes, pruned_archive_refs, write_archive_index
+    from tools.results import expand_archive_indexes, pruned_archive_refs, write_archive_index
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("TERMINAL_ENV", "local")

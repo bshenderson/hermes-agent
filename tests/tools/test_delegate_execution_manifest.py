@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from agent.delegation_registry import get_active_provider
-from tests.tools.test_delegation_route_fields import LOCAL, _construct, _spawn
-from tools.delegate_tool_child_run import _SchemaOutcome, _build_result_entry, _fabricated_entry
-from tools.delegation_live_log import _manifest_path, create_live_transcripts, update_manifest_statuses
+from tests.agent.subagents.test_delegation_route_fields import LOCAL, _construct, _spawn
+from agent.subagents.child_run import _SchemaOutcome, _build_result_entry, _fabricated_entry
+from agent.subagents.live_log import _manifest_path, create_live_transcripts, update_manifest_statuses
 
 
 def test_default_route_manifest_survives_fallback_result_and_persistence(tmp_path):
@@ -42,10 +42,10 @@ def test_default_route_manifest_survives_fallback_result_and_persistence(tmp_pat
 def test_manifest_records_seeded_workspace_without_leaking_to_isolated_child(tmp_path, monkeypatch, isolated):
     from agent.runtime_cwd import reset_session_cwd, set_session_cwd
     from tools.delegate_execution_manifest import capture, report
-    from tools.delegate_tool_child_run import _ChildRun
-    from tools.delegate_tool_routes import TaskRoute
+    from agent.subagents.child_run import _ChildRun
+    from agent.subagents.routes import TaskRoute
     from tools.terminal_tool import clear_session_cwd
-    monkeypatch.setattr("tools.delegate_tool_child_run._create_isolated_worktree", lambda *args: None)
+    monkeypatch.setattr("agent.subagents.child_run._create_isolated_worktree", lambda *args: None)
     monkeypatch.setattr("tools.terminal_tool.register_container_alias", lambda *args: None)
     child = SimpleNamespace(_delegation_context_only=isolated)
     capture(child, TaskRoute({}, {}))

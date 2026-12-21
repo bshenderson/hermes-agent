@@ -53,7 +53,7 @@ def test_docs_glob_follows_a_move_only_when_every_file_it_matches_moved_together
             "and `tools/blueprints.py`")
 
     partial = rewrite_docs.Plan({"tools.cronjob_job_args": "cron.job_args", "tools.blueprints": "cron.blueprints",
-                                 "tools.environments": "sandboxes"}, PARTIAL, TREE)
+                                 "terminal_backends": "sandboxes"}, PARTIAL, TREE)
     stats = rewrite_docs.Stats()
     assert rewrite_docs.rewrite_text(text, partial, stats) == (
         "each `tools/*.py` file, `tools/blueprint*.py`, `tools/cronjob_job_*.py`, `sandboxes/*.py` "

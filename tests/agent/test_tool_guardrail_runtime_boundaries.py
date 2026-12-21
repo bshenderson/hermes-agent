@@ -23,7 +23,7 @@ def test_block_then_plugin_loop_reports_terminal_disposition_without_next_turn()
     # Unknown plugins are sequential barriers in the real segment planner.
     with (
         patch("hermes_cli.plugins._dispatch_pre_tool_call_hooks", side_effect=lambda name, args, **kw: (None, {} if name == "plugin_empty" else args)),
-        patch("model_tools.handle_function_call", return_value="") as dispatch,
+        patch("tools.calls.handle_function_call", return_value="") as dispatch,
         patch.object(agent, "_persist_session"),
         patch.object(agent, "_save_trajectory"),
         patch.object(agent, "_cleanup_task_resources"),
@@ -56,7 +56,7 @@ def test_concurrent_dispatched_results_survive_halt_but_later_segment_cannot_dis
 
     messages = []
     # Explicit segment plan qualifies executor boundaries, not plugin parallel eligibility.
-    with patch("model_tools.handle_function_call", side_effect=dispatch):
+    with patch("tools.calls.handle_function_call", side_effect=dispatch):
         execute_tool_calls_segmented(
             agent, SimpleNamespace(tool_calls=calls + [later]), messages, "bounded",
             segments=[("parallel", calls), ("sequential", [later])],
@@ -79,7 +79,7 @@ def test_block_without_escalation_still_stops_provider_turn():
 
     agent.client.chat.completions.create.side_effect = provider
     with (
-        patch("model_tools.handle_function_call", return_value="") as dispatch,
+        patch("tools.calls.handle_function_call", return_value="") as dispatch,
         patch.object(agent, "_persist_session"),
         patch.object(agent, "_save_trajectory"),
         patch.object(agent, "_cleanup_task_resources"),

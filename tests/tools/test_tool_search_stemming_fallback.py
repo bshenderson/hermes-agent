@@ -52,11 +52,9 @@ def test_fallback_catalog_still_matches_the_documented_morphology():
         import tools.tool_search_catalog as c
         entries = [
             c.CatalogEntry(name='create_issue', description='Open a tracked issue.',
-                           schema={}, source='other', source_name='',
-                           _tokens=c._tokenize('create issue open tracked')),
+                           schema={}, source='other', source_name=''),
             c.CatalogEntry(name='send_email', description='Send mail.',
-                           schema={}, source='other', source_name='',
-                           _tokens=c._tokenize('send email mail')),
+                           schema={}, source='other', source_name=''),
         ]
         hits = c.search_catalog(entries, 'issues', limit=1)
         assert [h.name for h in hits] == ['create_issue'], [h.name for h in hits]
@@ -95,8 +93,7 @@ def test_fallback_strips_plurals_without_conflating_singular_lookalikes(fallback
 
 def test_fallback_keeps_search_self_consistent_on_a_real_query_number(fallback):
     entries = [catalog.CatalogEntry(name="create_issue", description="Open a tracked issue.",
-                                    schema={}, source="other", source_name="",
-                                    _tokens=catalog._tokenize("create issue open tracked"))]
+                                    schema={}, source="other", source_name="")]
     assert [e.name for e in catalog.search_catalog(entries, "create issue", limit=1)] == ["create_issue"]
 
 

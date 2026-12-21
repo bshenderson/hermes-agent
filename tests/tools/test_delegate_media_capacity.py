@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from tools import delegate_media_capacity as capacity
-from tools import delegate_tool as delegate
-from tools import delegate_tool_dispatch as dispatch
+from agent.subagents import spawn as delegate
+from agent.subagents import batch as dispatch
 
 MAIN = "media-default"
 ELASTIC = "qwen38-27b-nvfp4-256k"
@@ -86,7 +86,7 @@ def test_overlapping_processes_cannot_take_one_observed_position(monkeypatch):
 
 def test_two_elastic_children_overlap_at_normal_parallel_dispatch(monkeypatch):
     from threading import Barrier
-    from tests.tools.test_delegate_parallel_interrupt_join import _batch
+    from tests.agent.subagents.test_delegate_parallel_interrupt_join import _batch
 
     both_running = Barrier(2, timeout=5)
     parent = SimpleNamespace(model=ELASTIC, _interrupt_requested=False, quiet_mode=True, _delegate_spinner=None)
@@ -121,13 +121,13 @@ def test_elastic_replacement_accepts_either_completion_order(monkeypatch, first_
 
 def test_timed_out_child_retains_position_until_terminal_cleanup(monkeypatch, tmp_path):
     from threading import Event
-    from tests.tools.test_delegate_subagent_timeout_diagnostic import _StubChild
+    from tests.agent.subagents.test_delegate_subagent_timeout_diagnostic import _StubChild
 
     child = _StubChild(api_call_count=1, hang_seconds=10)
     child.model = MAIN
     child.interrupt = lambda: None  # simulate I/O that cannot be interrupted
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.setattr("tools.delegate_tool_child_run._get_child_timeout", lambda: 0.1)
+    monkeypatch.setattr("agent.subagents.child_run._get_child_timeout", lambda: 0.1)
     monkeypatch.setattr(capacity, "_observe", lambda _: (1, "idle"))
     parent = MagicMock(model=MAIN)
     parent._current_task_id = None

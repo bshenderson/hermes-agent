@@ -53,7 +53,7 @@ from tools.registry import registry_helper
 try:
     from sqlite_support import apply_wal_with_fallback, wal_mode
 except ImportError:
-    from hermes_state_wal import apply_wal_with_fallback, wal_mode
+    from sqlite_support import apply_wal_with_fallback, wal_mode
 def data_dir():
     try:
         from plugins.plugin_storage import plugin_data_dir
@@ -89,7 +89,7 @@ def core(tmp_path: Path):
     base = _commit(repo, {
         "agent/memory_provider.py": "class MemoryProvider: ...\n",
         "tools/registry.py": "def registry_helper(): ...\n",
-        "hermes_state_wal.py": WAL,
+        "sqlite_support.py": WAL,
         "sqlite_support.py": WAL,
         "hermes_agent/compat/moves.py": "MOVES: dict[str, str] = {}\n",
         "plugins/plugin_storage.py": "def plugin_data_dir(name): ...\n",
@@ -113,7 +113,7 @@ def test_removing_a_name_a_pinned_plugin_imports_is_named_and_a_kept_spelling_is
     _commit(repo, {"tools/registry.py": "def registry_helper(): ...\n"})
 
     # The removed module only ever stood in for sqlite_support behind the plugin's own try: nothing breaks.
-    assert _check(repo, index, {"hermes_state_wal.py": None}) == []
+    assert _check(repo, index, {"sqlite_support.py": None}) == []
     # A compat move keeps a moved module importable under its old name.
     assert _check(repo, index, {
         "tools/registry.py": None, "tools/registry_core.py": "def registry_helper(): ...\n",
@@ -121,7 +121,7 @@ def test_removing_a_name_a_pinned_plugin_imports_is_named_and_a_kept_spelling_is
     # A try is judged branch by branch: with one name gone from BOTH spellings, neither import line works,
     # even though the other name still resolves in each.
     assert _check(repo, index, {"sqlite_support.py": "def apply_wal_with_fallback(conn): ...\n",
-                                "hermes_state_wal.py": "def apply_wal_with_fallback(conn): ...\n"}) == [
+                                "sqlite_support.py": "def apply_wal_with_fallback(conn): ...\n"}) == [
         ("__init__.py:4", "sqlite_support.wal_mode")]
     # Reading globals() binds no names: removing one from such a module is still a break.
     _commit(repo, {"tools/registry.py": "def registry_helper(): ...\n", "tools/registry_core.py": None,
@@ -235,7 +235,7 @@ def test_a_break_is_a_warning_naming_the_core_name_and_the_plugins_catalog_recor
     api = json.dumps({"groups": [{"entries": ["agent.memory_provider:MemoryProvider"]}]})
     base = _commit(repo, {"hermes_cli/data/plugin_api.json": api})
     head = _commit(repo, {"agent/memory_provider.py": "class Other: ...\n",
-                          "hermes_state_wal.py": None, "sqlite_support.py": None})
+                          "sqlite_support.py": None, "sqlite_support.py": None})
     sha = next(iter(index.values())).sha
     catalog = tmp_path / "catalog"
     catalog.mkdir()
@@ -252,13 +252,13 @@ def test_a_break_is_a_warning_naming_the_core_name_and_the_plugins_catalog_recor
     out = capsys.readouterr().out
     # The core name, whether a plugin may rely on it, and who imports it.
     assert "`agent.memory_provider.MemoryProvider` (public API): 1 plugin: demo" in out
-    assert "`hermes_state_wal.wal_mode` (private): 1 plugin: demo" in out
+    assert "`sqlite_support.wal_mode` (private): 1 plugin: demo" in out
     # The plugin's catalog record: repo, subdir and pin, catalog file, and a link to the import line.
     assert f"repo: https://github.com/acme/demo-plugin (subdir `plugin`) @ `{sha[:12]}`" in out
     assert "plugin-catalog/demo.yaml" in out and "maintainer `acme`" in out and "1.4.0" in out
     assert f"https://github.com/acme/demo-plugin/blob/{sha}/plugin/__init__.py#L1" in out
     assert "::warning title=Breaks catalog plugin demo::" in out
-    assert "hermes_state_wal.wal_mode" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "sqlite_support.wal_mode" in (tmp_path / "summary.md").read_text(encoding="utf-8")
     status = (tmp_path / "runner" / "review-status" / "catalog-core-imports" / "review-status.json").read_text(
         encoding="utf-8")
     (entry,) = json.loads(status.removeprefix("review_status="))

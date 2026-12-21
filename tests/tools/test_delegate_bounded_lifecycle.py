@@ -13,9 +13,10 @@ import pytest
 @pytest.mark.parametrize('cancel', [False, True], ids=['result', 'cooperative-timeout'])
 def test_bounded_worker_scope_dispatch_and_settlement(tmp_path, monkeypatch, cancel):
     from run_agent import AIAgent
-    from tools import delegate_tool as dt, delegate_tool_config as dtc, web_tools
-    from tools import delegate_tool_child_run as dtcr
-    from tools.delegate_tool_child_run import _ChildRun
+    from agent.subagents import spawn as dt, config as dtc
+    from tools import web_tools
+    from agent.subagents import child_run as dtcr
+    from agent.subagents.child_run import _ChildRun
     from agent.agent_runtime_helpers import invoke_tool
     from agent import web_search_registry
     from hermes_constants import get_hermes_home

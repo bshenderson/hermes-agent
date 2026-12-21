@@ -238,8 +238,8 @@ def test_explicit_selections_do_not_probe(constructor, option):
 
 @pytest.mark.parametrize('branch', ['inherit', 'direct', 'provider', 'direct-provider'])
 def test_real_delegate_producer_pins_substantial_sparky_not_parent_gemma(monkeypatch, branch):
-    from tools.delegate_tool import _build_child_agent
-    from tools.delegate_tool_config import _resolve_delegation_credentials
+    from agent.subagents.spawn import _build_child_agent
+    from agent.subagents.config import _resolve_delegation_credentials
     from tests.tools.test_delegate import _make_mock_parent
     import run_agent
     parent = _make_mock_parent(depth=0)
@@ -259,7 +259,7 @@ def test_real_delegate_producer_pins_substantial_sparky_not_parent_gemma(monkeyp
         'provider': 'custom', 'base_url': parent.base_url, 'api_key': 'fixture-child',
         'api_mode': 'chat_completions', 'request_overrides': {'extra_body': {'unrelated': 'preserve'}}})
     credentials = _resolve_delegation_credentials(cfg, parent)
-    monkeypatch.setattr('tools.delegate_tool_config._load_config', lambda: cfg)
+    monkeypatch.setattr('agent.subagents.config._load_config', lambda: cfg)
     built = Mock(return_value=MagicMock())
     monkeypatch.setattr(run_agent, 'AIAgent', built)
     child = _build_child_agent(task_index=0, goal='substantial producer fixture', context=None,

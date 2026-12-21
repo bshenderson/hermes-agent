@@ -180,9 +180,9 @@ def test_body_passes_preflight_with_valid_scope_and_runs(homes, monkeypatch):
                         lambda job, eid: calls.append("identity") or _Identity())
     monkeypatch.setattr(scheduler, "enter_cron_execution", lambda *a, **k: _Identity())
     monkeypatch.setattr(scheduler, "exit_cron_execution", lambda tok: None)
-    monkeypatch.setattr("tools.terminal_scope.install_profile_terminal_scope",
+    monkeypatch.setattr("terminal_backends.terminal_scope.install_profile_terminal_scope",
                         lambda home: _Identity())
-    monkeypatch.setattr("tools.terminal_scope.reset_terminal_scope", lambda tok: None)
+    monkeypatch.setattr("terminal_backends.terminal_scope.reset_terminal_scope", lambda tok: None)
 
     # execution token consumption paths must not blow up
     monkeypatch.setattr(scheduler, "_consume_interrupted_flag", lambda jid, tok: False)

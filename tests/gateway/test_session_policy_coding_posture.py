@@ -1,4 +1,4 @@
-"""The gateway, not the client, applies the coding posture to a session that did not pick toolsets."""
+"""The gateway, not the client, applies the coding posture to a session that did not pick tools.toolsets."""
 import json
 from types import SimpleNamespace
 

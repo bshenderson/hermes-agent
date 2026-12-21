@@ -15,11 +15,11 @@ def test_native_child_intersects_session_grants_and_refuses_bypasses(tmp_path, m
         'delegation:\n  child_boundary: bounded_tools\n'
         '  child_tool_ceiling: [web_search, web_extract]\n', encoding='utf-8')
     from run_agent import AIAgent
-    from tools import delegate_tool as dt
-    from tools import delegate_tool_config as dtc
+    from agent.subagents import spawn as dt
+    from agent.subagents import config as dtc
     from tools import web_tools
-    from toolsets import agent_tool_surface
-    from tools.mcp_tool_agent import _drop_session_tools
+    from tools.toolsets import agent_tool_surface
+    from agent.tool_snapshot import _drop_session_tools
     from agent.agent_runtime_helpers import invoke_tool
     from agent.tool_executor import _run_agent_tool_execution_middleware
 
@@ -33,7 +33,7 @@ def test_native_child_intersects_session_grants_and_refuses_bypasses(tmp_path, m
                      enabled_toolsets=['web'])
     child = None
     try:
-        # Narrow the real parent's session, independently of its configured toolsets.
+        # Narrow the real parent's session, independently of its configured tools.toolsets.
         parent.tools = [td for td in parent.tools if td['function']['name'] == 'web_search']
         parent.valid_tool_names = {'web_search'}
         assert parent.tools, 'fixture requires the registered native search schema'
@@ -45,7 +45,7 @@ def test_native_child_intersects_session_grants_and_refuses_bypasses(tmp_path, m
             override_api_key='fixture-target', override_api_mode='chat_completions', profile_home=target)
         assert child.valid_tool_names == {'web_search'}
         assert not child.prefill_messages
-        from tools.delegate_tool_child_run import _ChildRun
+        from agent.subagents.child_run import _ChildRun
         run = _ChildRun(child, parent, 0, 'supplied brief', 'bounded-child', None)
         run.seed_workspace()
         assert run.parent_task_id is None and run.worktree_info is None
@@ -67,7 +67,7 @@ def test_native_child_intersects_session_grants_and_refuses_bypasses(tmp_path, m
             execute.assert_not_called()
         from agent import web_search_registry
         from hermes_constants import get_hermes_home
-        from tools.delegate_tool_routes import delegated_profile_scope
+        from agent.subagents.routes import delegated_profile_scope
         observed = []
 
         def search(query, limit):

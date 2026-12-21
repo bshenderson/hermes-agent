@@ -54,7 +54,7 @@ def test_typed_refusal_real_turn_stops_without_another_provider_call():
     refusal = json.dumps({"status": "denied", "reason": "synthetic_input_required"})
 
     with (
-        patch("model_tools.handle_function_call", return_value=refusal) as dispatch,
+        patch("tools.calls.handle_function_call", return_value=refusal) as dispatch,
         patch.object(agent, "_persist_session"),
         patch.object(agent, "_save_trajectory"),
         patch.object(agent, "_cleanup_task_resources"),
@@ -66,7 +66,7 @@ def test_typed_refusal_real_turn_stops_without_another_provider_call():
     assert result["final_response"]
     assert result["guardrail"]["code"] in {"repeated_exact_failure_block", "identical_cycle_halt", "same_tool_failure_halt"}
     # GXTD-813: preserve the real loop's controlled stop at the child-result seam.
-    from tools.delegate_tool_child_run import _SchemaOutcome, _build_result_entry
+    from agent.subagents.child_run import _SchemaOutcome, _build_result_entry
 
     entry = _build_result_entry(agent, result, 0, 1.0, _SchemaOutcome(None, None, [], 0))
     assert entry["status"] == "failed"

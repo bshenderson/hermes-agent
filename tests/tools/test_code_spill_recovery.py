@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from tools import code_execution_tool as execution
-from tools import file_tools
+from tools.builtin.files import tool as file_tools
 from tools.code_kernel import shutdown_all_kernels
-from tools.environments.local import LocalEnvironment
-from tools.file_operations import ShellFileOperations
+from terminal_backends.local import LocalEnvironment
+from tools.builtin.files.operations import ShellFileOperations
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def real_reads(tmp_path, monkeypatch):
     def dispatch(name, arguments, task_id="default", **kwargs):
         assert name == "read_file"
         return file_tools.read_file_tool(task_id=task_id, **arguments)
-    monkeypatch.setattr("model_tools.handle_function_call", dispatch)
+    monkeypatch.setattr("tools.calls.handle_function_call", dispatch)
     shutdown_all_kernels()
     yield
     shutdown_all_kernels()
@@ -45,7 +45,10 @@ def test_nested_read_spill_recovers_hidden_content_without_rerun(tmp_path, real_
     assert result["stdout_spill_bytes_omitted"] == 0
     assert "row-0400:" not in result["output"]
     repeated = json.loads(file_tools.read_file_tool(str(source), task_id=task))
-    assert repeated["content_returned"] is False
+    # A cell's read is consumed by code, not shown to the model; its first model-facing
+    # read still returns the bytes instead of a dedup stub.
+    assert repeated.get("content_returned") is not False
+    assert "row-0400:" in repeated["content"]
     recovered = json.loads(file_tools.read_file_tool(result["stdout_spill_path"], offset=390, limit=30, task_id=task))
     assert "row-0400:" in recovered["content"]
     recovered_second = json.loads(file_tools.read_file_tool(
@@ -86,7 +89,7 @@ def test_failed_spill_does_not_advise_replaying_effects(real_reads, monkeypatch)
     monkeypatch.setattr(execution, "MAX_STDOUT_BYTES", 100)
     def fail_write(*args, **kwargs):
         raise OSError("fixture storage unavailable")
-    monkeypatch.setattr("tools.spill_safety.write_text_exclusive", fail_write)
+    monkeypatch.setattr("utils.spill_safety.write_text_exclusive", fail_write)
     result = json.loads(execution.execute_code(
         "print('x' * 200)", task_id="spill-failed-child", enabled_tools=["read_file"],
     ))

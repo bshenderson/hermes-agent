@@ -132,9 +132,9 @@ class TestConfigYamlRouting:
 
 
     def test_tool_search_defer_is_recognized(self, _isolated_hermes_home, capsys):
-        """tools.tool_search.defer is read by ToolSearchConfig.from_raw, so it must be a
+        """tools.deferral.defer is read by ToolSearchConfig.from_raw, so it must be a
         registered config key (not flagged as unrecognized) and coerce to a real list."""
-        set_config_value("tools.tool_search.defer", '["todo_list", "skill_manage"]')
+        set_config_value("tools.deferral.defer", '["todo_list", "skill_manage"]')
 
         captured = capsys.readouterr()
         assert "not a recognized config key" not in captured.out
@@ -1165,6 +1165,8 @@ class TestProviderSwitchClearsBaseUrl:
         ("model.provider", "openai-codex", {"provider": "opencode-go", **ROUTE}),  # route IS the target's
         ("model.provider", "mylab", {"provider": "openai", "base_url": "http://10.0.0.5:8000/v1"}),
         ("model.provider", "custom", {"provider": "openai", "base_url": "https://api.openai.com/v1"}),
+        # Typed ``openai`` runs as direct OpenAI, so api.openai.com is its own route.
+        ("model.provider", "openai", {"provider": "openai-api", "base_url": "https://api.openai.com/v1"}),
         ("model.provider", "anthropic", {"provider": "opencode-go", "base_url": "http://proxy.internal:8080/v1"}),
     ])
     def test_route_that_belongs_to_target_is_kept(self, _isolated_hermes_home, capsys, key, target, seed):

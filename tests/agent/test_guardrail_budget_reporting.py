@@ -25,7 +25,7 @@ def test_distinct_successful_execution_budget_reaches_truthful_streamed_final(ca
     agent.stream_delta_callback = deltas.append
     agent._disable_streaming = True
     with (
-        patch('model_tools.handle_function_call', side_effect=[
+        patch('tools.calls.handle_function_call', side_effect=[
             json.dumps({'status': 'success', 'output': str(i), 'exit_code': 0})
             for i in range(cap)
         ]) as dispatch,
@@ -61,7 +61,7 @@ def test_larger_execution_budget_keeps_identical_loop_halt():
         ]) for i in range(5)
     ]
     with (
-        patch('model_tools.handle_function_call', return_value='{"status":"success","output":"1"}') as dispatch,
+        patch('tools.calls.handle_function_call', return_value='{"status":"success","output":"1"}') as dispatch,
         patch.object(agent, '_persist_session'),
         patch.object(agent, '_save_trajectory'),
         patch.object(agent, '_cleanup_task_resources'),
