@@ -17,6 +17,7 @@ import functools
 import json
 import logging
 import re
+import stat
 from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Optional
@@ -149,8 +150,33 @@ def drain_request_path(home: Optional[Path] = None) -> Path:
     return Path(home if home is not None else get_hermes_home()) / _DRAIN_REQUEST_FILENAME
 
 
+class DrainOwnershipConflict(RuntimeError):
+    """The marker is owned by another writer or has no verifiable owner."""
+
+
+def drain_marker_lock(home: Optional[Path] = None):
+    """One cross-process lock for each home's marker, independent of the marker's inode."""
+    from hermes_cli.config_backend import path_write_lock
+
+    root = drain_request_path(home).parent.resolve()
+    return path_write_lock(root / ".drain_control", label="Gateway drain")
+
+
+def _require_marker_owner(path: Path, owner: tuple[str, ...], *, home: Path) -> None:
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    if stat.S_ISREG(mode):
+        marker = read_drain_request(home=home)
+        if marker and marker.get("owner") == list(owner):
+            return
+    raise DrainOwnershipConflict("Gateway drain is owned by another operation")
+
+
 def write_drain_request(
-    *, principal: str = "drain-control", suppress_notification: bool = False, home: Optional[Path] = None
+    *, principal: str = "drain-control", suppress_notification: bool = False,
+    home: Optional[Path] = None, owner: tuple[str, ...] = ("local-control",),
 ) -> dict[str, Any]:
     """Write the begin-drain marker atomically; returns the payload.
 
@@ -164,20 +190,27 @@ def write_drain_request(
         "action": "drain", "requested_at": datetime.now(UTC).isoformat(), "principal": principal,
         "epoch": current_instantiation_epoch(), "suppress_notification": bool(suppress_notification),
     }
-    atomic_json_write(drain_request_path(home), payload)
+    path = drain_request_path(home)
+    payload["owner"] = list(owner)
+    with drain_marker_lock(path.parent):
+        _require_marker_owner(path, owner, home=path.parent)
+        atomic_json_write(path, payload, mode=0o600, fsync_dir=True)
     return payload
 
 
-def clear_drain_request(*, home: Optional[Path] = None) -> bool:
-    """Remove the drain marker (cancel-drain, idempotent). Returns True if one existed."""
+def clear_drain_request(*, home: Optional[Path] = None, owner: tuple[str, ...] = ("local-control",)) -> bool:
+    """Remove a drain owned by this caller. An absent marker is an idempotent success."""
+    from utils.files import fsync_directory
+
     path = drain_request_path(home)
-    try:
-        path.unlink()
+    with drain_marker_lock(path.parent):
+        _require_marker_owner(path, owner, home=path.parent)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return False
+        fsync_directory(path.parent)
         return True
-    except OSError as e:
-        if not isinstance(e, FileNotFoundError):
-            _log.warning("drain-control: failed to remove %s: %s", path, e)
-        return False
 
 
 def _marker_is_expired(body: dict[str, Any]) -> bool:

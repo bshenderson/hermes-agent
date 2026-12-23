@@ -221,7 +221,9 @@ async def gateway_drain(request: Request):
     transition (the marker IS the control channel). Idempotent on both sides;
     ``POST /api/gateway/restart`` is the force-override that supersedes a drain.
     """
-    from gateway.drain_control import clear_drain_request, drain_requested, write_drain_request
+    from gateway.drain_control import (
+        DrainOwnershipConflict, clear_drain_request, drain_requested, write_drain_request,
+    )
 
     try:
         body = await request.json()
@@ -229,19 +231,35 @@ async def gateway_drain(request: Request):
         body = {}
     body = body or {}
     action = str(body.get("action", "drain")).strip().lower()
-    # Attribute to the verified token principal when the token-auth seam attached one.
-    principal = getattr(getattr(request.state, "token_principal", None), "principal", None) or "dashboard"
+    token = getattr(request.state, "token_principal", None)
+    session = getattr(request.state, "session", None)
+    if token is not None:
+        principal = token.principal
+        owner = ("dashboard-token", token.provider, token.principal)
+    elif session is not None:
+        principal = session.user_id
+        owner = ("dashboard-session", session.provider, session.issuer, session.user_id)
+    else:
+        principal = "dashboard"
+        owner = ("dashboard-local",)
 
-    if action == "cancel":
-        existed = clear_drain_request()
-        _log.info("Gateway drain CANCEL requested by %s (existed=%s)", principal, existed)
-        return {"ok": True, "action": "cancel", "was_draining": existed}
-    if action != "drain":
-        raise HTTPException(status_code=400, detail=f"Unknown drain action {action!r}; expected 'drain' or 'cancel'")
+    try:
+        if action == "cancel":
+            existed = await asyncio.to_thread(clear_drain_request, owner=owner)
+            _log.info("Gateway drain CANCEL requested by %s (existed=%s)", principal, existed)
+            return {"ok": True, "action": "cancel", "was_draining": existed}
+        if action != "drain":
+            raise HTTPException(status_code=400, detail=f"Unknown drain action {action!r}; expected 'drain' or 'cancel'")
 
-    payload = write_drain_request(
-        principal=str(principal), suppress_notification=bool(body.get("suppress_notification", False)),
-    )
+        payload = await asyncio.to_thread(
+            write_drain_request, principal=principal, owner=owner,
+            suppress_notification=bool(body.get("suppress_notification", False)),
+        )
+    except DrainOwnershipConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except OSError as exc:
+        _log.warning("Gateway drain marker transaction failed: %s", exc)
+        raise HTTPException(status_code=503, detail="Gateway drain marker unavailable") from exc
     _log.info(
         "Gateway drain BEGIN requested by %s (suppress_notification=%s)", principal, payload["suppress_notification"],
     )
