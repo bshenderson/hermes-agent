@@ -54,3 +54,20 @@ def test_runner_passes_the_proven_turn_boundary_so_a_nudge_cannot_erase_tool_out
     stored = compact_result({'result': result}, user_message=[{'type': 'text', 'text': 'continue'}])['result']
     assert 'tool-output-sentinel' in str(stored['messages']), 'boundary re-guessed onto the nudge'
     assert stored['messages'][-1] == {'role': 'assistant', 'content': 'answer'} and len(stored['messages']) == 4
+
+
+class _PreflightTimeoutAgent(_CompressionThenFailureAgent):
+    def run_conversation(self, user_message, conversation_history=None, task_id=None, **_kwargs):
+        return {"final_response": "preflight guidance", "messages": [
+                    {"role": "user", "content": user_message},
+                    {"role": "assistant", "content": "prior reply"}],
+                "failed": True, "turn_exit_reason": "context_compression_timeout", "preflight_timeout": True}
+
+
+def test_runner_preserves_typed_preflight_timeout_for_receipt(monkeypatch):
+    from session_rules.results import compact_result
+    _install_compression_failure_agent(monkeypatch, _PreflightTimeoutAgent)
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id='12345', chat_type='dm', user_id='user-1')
+    result = _run_compression_failure_turn(_runner(_SessionStore()), source)
+    assert result["preflight_timeout"] is True
+    assert compact_result({"result": result}, user_message='continue')["result"]["messages"] == []
