@@ -69,7 +69,7 @@ def test_preflight_timeout_envelope_exports_nothing():
     a repeated prompt must not be resolved to its historical copy."""
     agent = _Agent()
     result = {"messages": [{"role": "user", "content": "continue"}, {"role": "assistant", "content": "old"}],
-              "turn_exit_reason": "context_compression_timeout"}
+              "turn_exit_reason": "context_compression_timeout", "preflight_timeout": True}
     out = export_current_turn_boundary(agent, result, "continue")
     assert "current_turn_user_idx" not in out and "turn_id" not in out
 

@@ -434,7 +434,9 @@ def export_current_turn_boundary(agent: Any, result: Any, user_message: Any) -> 
     A preflight-timeout envelope carries the prior history without this turn's row (#7100), so a
     repeated prompt would resolve to its historical copy: nothing is exported there.
     """
-    if not isinstance(result, dict) or result.get("turn_exit_reason") == "context_compression_timeout":
+    from session_rules.results import is_preflight_timeout
+
+    if not isinstance(result, dict) or is_preflight_timeout(result):
         return result
     messages = result.get("messages")
     turn_id = str(getattr(agent, "_current_turn_id", "") or "")
@@ -450,6 +452,8 @@ def export_current_turn_boundary(agent: Any, result: Any, user_message: Any) -> 
             result["turn_id"] = turn_id
             result["current_turn_user_idx"] = idx
         return result
+    if result.get("turn_exit_reason") == "context_compression_timeout":
+        return result  # A timeout without a staged identity has no proven user row.
     idx = reanchor_current_turn_user_idx(messages, user_message)
     if idx < 0 or idx >= len(messages):
         return result

@@ -241,11 +241,44 @@ def test_repeated_prompt_preflight_timeout_excludes_prior_output(owner, monkeypa
     assert stored["messages"] == []
     assert failed["messages"] == history
     # Previously stored receipts may already have been compacted around the historical prompt.
-    older_receipt = {**stored, "_messages_are_turn_suffix": True, "messages": [prior_reply]}
+    older_receipt = {
+        **{k: v for k, v in stored.items() if k != "preflight_timeout"},
+        "final_response": "Context compression timed out before it could commit while the request was still oversized.",
+        "_messages_are_turn_suffix": True,
+        "messages": [prior_reply],
+    }
     for envelope in (failed, stored, older_receipt):
         assert APIServerAdapter._turn_transcript_messages(history, prompt, envelope) == []
         assert APIServerAdapter._build_response_conversation_history(history, prompt, envelope, guidance) == history
         start = APIServerAdapter._response_messages_turn_start_index(history, prompt, envelope)
         output = APIServerAdapter._extract_output_items(envelope, start_index=start)
         assert [item["type"] for item in output] == ["message"]
-        assert output[0]["content"][0]["text"] == guidance
+        assert output[0]["content"][0]["text"] == envelope["final_response"]
+
+
+def test_overflow_recovery_timeout_preserves_current_turn_output():
+    prompt = "repeat this request"
+    history = [{"role": "user", "content": prompt, "message_uid": "old-user"},
+               {"role": "assistant", "content": "old reply"}]
+    current = [{"role": "user", "content": prompt, "message_uid": "new-user"},
+               {"role": "assistant", "content": "current partial output", "message_uid": "new-reply"}]
+    guidance = "Context compression timed out without reducing this conversation."
+    agent = SimpleNamespace(_current_turn_id="new", _current_turn_message_uid="new-user",
+                            _current_turn_uids={"new-user", "new-reply"})
+    result = export_current_turn_boundary(agent, {
+        "messages": history + current,
+        "final_response": guidance,
+        "failed": True,
+        "partial": True,
+        "api_calls": 2,
+        "turn_exit_reason": "context_compression_timeout",
+    }, prompt)
+    stored = compact_result({"result": result}, user_message=prompt)["result"]
+
+    assert result["current_turn_message_uid"] == "new-user"
+    assert stored["messages"] == current[1:]
+    wire = APIServerAdapter._turn_transcript_messages(history, prompt, stored)
+    assert [item["content"] for item in wire] == ["current partial output"]
+    assert APIServerAdapter._build_response_conversation_history(history, prompt, stored, guidance) == (
+        history + [{"role": "user", "content": prompt}] + current[1:]
+    )

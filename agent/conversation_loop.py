@@ -1493,6 +1493,7 @@ def _preflight_timeout_result(agent, exc, conversation_history) -> dict[str, Any
     return _partial_turn_result(
         str(exc), list(conversation_history or []), 0,
         failed=True, compression_exhausted=True, turn_exit_reason="context_compression_timeout",
+        preflight_timeout=True,
         failure_reason="context_overflow", failure_retryable=False,
     )
 

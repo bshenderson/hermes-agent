@@ -56,7 +56,22 @@ def reanchor_current_turn_user_idx(messages: list[Any], user_message: Any) -> in
 
 def is_preflight_timeout(result: dict[str, Any]) -> bool:
     """A preflight compression timeout returns only history from before the turn."""
-    return result.get("turn_exit_reason") == "context_compression_timeout"
+    if result.get("turn_exit_reason") != "context_compression_timeout":
+        return False
+    if result.get("preflight_timeout") is True:
+        return True
+    # Older receipts lack the marker. The two turn-start guidance strings differ
+    # from in-loop and provider-overflow recovery guidance even when no call ran.
+    guidance = result.get("final_response")
+    return (
+        result.get("api_calls") == 0
+        and result.get("compression_exhausted") is True
+        and isinstance(guidance, str)
+        and guidance.startswith((
+            "Context compression timed out before it could commit ",
+            "Context compression could not bring this session under ",
+        ))
+    )
 
 
 def result_turn_start(value: dict, user_message: Any) -> tuple[int, int | None]:
