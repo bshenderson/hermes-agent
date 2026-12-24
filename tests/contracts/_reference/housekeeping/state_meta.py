@@ -60,12 +60,15 @@ class InMemoryStateMetaRepository:
         table[key] = value
         return True
 
-    def set_at_admission_boundary(self, key: str, encode: Callable[[int], str], *, expected: str | None = None) -> bool:
+    def set_at_admission_boundary(self, key: str, encode: Callable[[int], str], *, expected: str | None = None,
+                                  create_only: bool = False) -> bool:
         from .._authority import authority_state
 
         require_key(key)
         state = authority_state(self._backend, self._backend.scope)
         with state.guarded():
+            if create_only and self.get(key) is not None:
+                return False
             if expected is not None and self.get(key) != expected:
                 return False
             self.set(key, encode(state.snapshot["meta"].get("admissions_seq", 0)))

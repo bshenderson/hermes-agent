@@ -23,6 +23,25 @@ from .groups_bot_relay import (
 from .prompt_voice import ClarifyLockParams, ClarifyLockResult
 from .registry import canonical_method, canonical_namespace, method
 
+class RolloutDecisionParams(Params):
+    session_id: str
+    offer: str
+    base: str
+    target: str
+    challenge: str
+    request_id: str
+    action: Literal["approve", "release"]
+
+
+class RolloutDecisionResult(Result):
+    decision_id: str
+    state: Literal["approved", "released"]
+
+
+canonical_method("rollout.respond", params=RolloutDecisionParams, result=RolloutDecisionResult,
+                 doc="Record an exact managed-rollout decision on a private native owner connection.")
+
+
 # ── admissions ────────────────────────────────────────────────────────────────────────────────
 
 

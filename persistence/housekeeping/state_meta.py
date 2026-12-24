@@ -48,11 +48,13 @@ class StateMetaRepository(Protocol):
         ``ValueError`` before any store access; a read-only assembly refuses with a typed store error."""
         ...
 
-    def set_at_admission_boundary(self, key: str, encode: Callable[[int], str], *, expected: str | None = None) -> bool:
+    def set_at_admission_boundary(self, key: str, encode: Callable[[int], str], *, expected: str | None = None,
+                                  create_only: bool = False) -> bool:
         """Atomically store encode(highest admission sequence), optionally only over expected.
 
         Later admissions have strictly greater sequences. The encoder must be safe to retry
-        and must not perform I/O. A failed comparison writes nothing and returns False.
+        and must not perform I/O. With create_only, an existing key refuses the write.
+        A failed comparison writes nothing and returns False.
         """
         ...
 

@@ -210,10 +210,30 @@ _HANDLERS = {"title": _title, "undo": _undo, "retry": _retry, "new": _new, "clea
              "tools": _tools}
 
 
+ROLLOUT_COMMANDS = frozenset({"rollout-approve", "rollout-release"})
+
+
+async def _rollout_decision(view, action, rest):
+    if not (sys.stdin.isatty() and sys.stdout.isatty()) or view.finite:
+        raise GatewayClientError("Rollout decisions require the interactive native CLI.")
+    args = rest.split()
+    if len(args) != 4:
+        print(f"Usage: /rollout-{action} <pair-attempt> <base> <target> <private challenge>")
+        return True
+    offer, base, target, challenge = args
+    result = await view.client.rpc("rollout.respond", session_id=view.session_id, offer=offer,
+                                   base=base, target=target, challenge=challenge,
+                                   request_id=uuid.uuid4().hex, action=action)
+    print(f"Rollout {result['state']}: {result['decision_id']}", flush=True)
+    return action != "release"
+
+
 async def run_command(view, command, rest):
     """Any slash command the view's own controls did not take."""
     from hermes_cli.commands import resolve_command
     name = command.lstrip("/")
+    if name in ROLLOUT_COMMANDS:
+        return await _rollout_decision(view, name.removeprefix("rollout-"), rest)
     definition = resolve_command(name)
     canonical = definition.name if definition else name
     if canonical in _VIEW_CONTROLS and canonical != name:
@@ -232,5 +252,6 @@ def help_text():
     reports = " ".join(f"/{name}" for name in sorted(_READ_COMMANDS - {"help"}))
     return ("/stop, /approve <id> <choice>, /answer <id> <text>, /discard <admission_id> (turn lost during "
             "restart), /yolo [on|off], /quit (detach). /branch [title], /model <model> [--provider name], "
+            "/rollout-approve and /rollout-release (private managed offer). "
             "/compress [here [N] | <focus>] [--preview]. /title [name], /undo [N], /retry, /new [title] "
             f"(/reset), /usage, /tools.\nReports run by the gateway: {reports}.\nParity table: {PARITY_DOC}")

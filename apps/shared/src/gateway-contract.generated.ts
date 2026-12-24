@@ -5171,6 +5171,19 @@ export interface CanonicalShellExecParams {
   command: string
   profile?: string | null
 }
+export interface RolloutDecisionParams {
+  session_id: string
+  offer: string
+  base: string
+  target: string
+  challenge: string
+  request_id: string
+  action: 'approve' | 'release'
+}
+export interface RolloutDecisionResult {
+  decision_id: string
+  state: 'approved' | 'released'
+}
 export interface PromptReceiptParams {
   session_id: string
   admission_id: string
@@ -7895,6 +7908,8 @@ export interface CanonicalRpcMethods {
   'prompt.submit': { params: CanonicalSubmitParams; result: CanonicalSubmitResult }
   /** The classic CLI's /diff session: everything changed since the session's earliest retained checkpoint, as data for its terminal renderer. */
   'rollback.session_diff': { params: RollbackSessionDiffParams; result: RollbackSessionDiffResult }
+  /** Record an exact managed-rollout decision on a private native owner connection. */
+  'rollout.respond': { params: RolloutDecisionParams; result: RolloutDecisionResult }
   /** Owner identity and the canonical capabilities a client may rely on. */
   'runtime.describe': { params: RuntimeDescribeParams; result: RuntimeDescribeResult }
   /** The /usage account blocks for this session's route: provider plan limits, then the Nous balance. */
@@ -7976,6 +7991,7 @@ export const CANONICAL_RPC_METHODS = [
   'prompt.steer_queued',
   'prompt.submit',
   'rollback.session_diff',
+  'rollout.respond',
   'runtime.describe',
   'session.account_usage',
   'session.automation',

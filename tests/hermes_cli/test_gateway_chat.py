@@ -367,3 +367,34 @@ async def test_oneshot_z_writes_no_session_lines_to_stderr_like_main(monkeypatch
     assert await gateway_chat.run_gateway_chat(argparse.Namespace(query="q", quiet=True)) == 0
     err = capsys.readouterr().err
     assert "Session: stored-z" in err and "session_id: stored-z" in err
+
+
+@pytest.mark.asyncio
+async def test_rollout_commands_never_submit_to_the_model(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from hermes_cli.gateway_chat_commands import run_command
+    from hermes_cli.gateway_chat_view import GatewayChatView
+    from hermes_cli.gateway_client import GatewayClientError
+
+    client = SimpleNamespace(rpc=AsyncMock(return_value={"decision_id": "fixture", "state": "approved"}))
+    view = SimpleNamespace(client=client, session_id="fixture", finite=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    arguments = "pair-attempt predecessor successor private-challenge"
+    assert await run_command(view, "/rollout-approve", arguments)
+    assert client.rpc.await_args.args == ("rollout.respond",)
+    assert client.rpc.await_args.kwargs["action"] == "approve"
+    client.rpc.return_value = {"decision_id": "fixture", "state": "released"}
+    assert not await run_command(view, "/rollout-release", arguments)
+    assert client.rpc.await_args.kwargs["action"] == "release"
+
+    client.rpc.reset_mock()
+    with pytest.raises(GatewayClientError, match="private rollout control"):
+        await GatewayChatView.submit(view, " /rollout-approve " + arguments)
+    view.finite = True
+    with pytest.raises(GatewayClientError, match="interactive native CLI"):
+        await run_command(view, "/rollout-approve", arguments)
+    client.rpc.assert_not_called()

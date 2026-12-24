@@ -365,6 +365,10 @@ class GatewayChatView:
         self.prompts.pop(payload["prompt_id"], None)
 
     async def submit(self, text):
+        from hermes_cli.gateway_chat_commands import ROLLOUT_COMMANDS
+        words = text.lstrip().split(maxsplit=1)
+        if words and words[0].startswith("/") and words[0][1:] in ROLLOUT_COMMANDS:
+            raise GatewayClientError("Use the private rollout control in interactive chat.")
         self.mutations.retire(self.session_id)
         sid, gaps = self.session_id, self.gaps
         receipt = await self.client.rpc("prompt.submit", session_id=self.session_id,

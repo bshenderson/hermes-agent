@@ -33751,7 +33751,6 @@
         "type": "object"
       },
       "ProfileCreateReceipt": {
-        "additionalProperties": false,
         "description": "What ``hermes profile create`` prints about a new profile, read on the machine (and in the\nprofile scope) that made it: built after a local create, or sent by the gateway that made it\n(``profiles.create`` with ``report``). The contract uses this type itself; a stdlib dataclass, so a\nlocal create never loads pydantic. A client treats a receipt missing a field, or with a wrong type,\nas an unknown outcome.",
         "properties": {
           "path": {
@@ -39321,6 +39320,77 @@
           "enabled"
         ],
         "title": "RollbackSessionDiffResult",
+        "type": "object"
+      },
+      "RolloutDecisionParams": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "offer": {
+            "title": "Offer",
+            "type": "string"
+          },
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "challenge": {
+            "title": "Challenge",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "release"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "offer",
+          "base",
+          "target",
+          "challenge",
+          "request_id",
+          "action"
+        ],
+        "title": "RolloutDecisionParams",
+        "type": "object"
+      },
+      "RolloutDecisionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "decision_id": {
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "approved",
+              "released"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "state"
+        ],
+        "title": "RolloutDecisionResult",
         "type": "object"
       },
       "Room": {
@@ -56150,6 +56220,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/RollbackSessionDiffResult"
+        }
+      }
+    },
+    {
+      "name": "rollout.respond",
+      "summary": "Record an exact managed-rollout decision on a private native owner connection.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/RolloutDecisionParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RolloutDecisionResult"
         }
       }
     },

@@ -148,6 +148,14 @@ def test_meta_can_capture_the_admission_boundary_on_a_conditional_write(backend,
     assert first.seq <= int(meta.get("goal:s")) < second.seq
 
 
+def test_admission_boundary_create_only_preserves_the_first_value(backend, scope_a):
+    meta = backend.open(scope_a).state_meta
+    assert meta.set_at_admission_boundary("decision:offer", lambda seq: f"first:{seq}", create_only=True)
+    before = meta.get("decision:offer")
+    assert not meta.set_at_admission_boundary("decision:offer", lambda seq: f"second:{seq}", create_only=True)
+    assert meta.get("decision:offer") == before
+
+
 def test_replace_writes_only_over_the_expected_value(backend, scope_a):
     store_a = backend.open(scope_a)
     # CONTRACT: replace on a never-set key writes nothing.

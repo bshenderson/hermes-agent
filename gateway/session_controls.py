@@ -351,7 +351,8 @@ class AuthorityConnection:
                     'prompt.receipt': self.receipt, 'prompt.cancel': self.cancel,
                     'prompt.resolve_unknown': self.resolve_unknown,
                     'session.interrupt': self.interrupt, 'session.events.since': self.events_since,
-                    'approval.respond': self.respond, 'clarify.respond': self.respond_clarify}
+                    'approval.respond': self.respond, 'clarify.respond': self.respond_clarify,
+                    'rollout.respond': self.rollout_respond}
         from gateway.session_busy_controls import handlers as busy_handlers
         handlers.update(busy_handlers(self))
         from gateway.session_queued_controls import handlers as queued_handlers
@@ -1252,6 +1253,10 @@ class AuthorityConnection:
             import logging
             what = 'a server request this connection may not settle' if asked else 'unknown server request'
             logging.getLogger(__name__).debug('dropping response for %s id=%r', what, frame.get('id'))
+
+    async def rollout_respond(self, ref, params):
+        from gateway.session_rollout_decision import respond
+        return await respond(self, ref, params)
 
     async def respond(self, ref, params):
         if set(params) != {"session_id", "execution_generation", "prompt_id", "choice"}:

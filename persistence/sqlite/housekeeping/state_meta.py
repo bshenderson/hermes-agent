@@ -36,7 +36,8 @@ class SQLiteStateMetaRepository:
         with translated():
             return self._store.holder().replace_meta(key, expected, value)
 
-    def set_at_admission_boundary(self, key: str, encode: Callable[[int], str], *, expected: str | None = None) -> bool:
+    def set_at_admission_boundary(self, key: str, encode: Callable[[int], str], *, expected: str | None = None,
+                                  create_only: bool = False) -> bool:
         if not key:
             raise ValueError("state_meta key must be non-empty")
         with translated():
@@ -44,7 +45,12 @@ class SQLiteStateMetaRepository:
 
             def write(conn):
                 # BEGIN IMMEDIATE orders the marker and the pause together with every admit.
-                seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM session_admissions").fetchone()[0]
+                # AUTOINCREMENT remembers admitted inputs even if their rows are later retired.
+                seq = conn.execute("SELECT COALESCE((SELECT seq FROM sqlite_sequence "
+                                   "WHERE name='session_admissions'), 0)").fetchone()[0]
+                if create_only:
+                    return conn.execute("INSERT INTO state_meta(key,value) VALUES (?,?) "
+                                        "ON CONFLICT(key) DO NOTHING", (key, encode(seq))).rowcount == 1
                 if expected is None:
                     holder.set_meta(key, encode(seq), cursor=conn.cursor())
                     return True
