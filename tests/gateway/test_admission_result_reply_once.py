@@ -1,8 +1,12 @@
 """LC-9: a settled turn result stores the reply once, and every reader still gets it exactly."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from agent.conversation_loop import _preflight_timeout_result
+from agent.turn_context import export_current_turn_boundary
+from gateway.platforms.api_server import APIServerAdapter
 from gateway.session_api_turn import _settled_api_result
 from gateway.session_authority import admission_row
 from gateway.session_bot import _admission_outcome
@@ -202,3 +206,46 @@ def test_any_stored_row_reads_back_as_the_pre_change_shape(owner, result, copies
     kept = json.loads(canonical_json({**expected, 'result': {
         **{k: v for k, v in expected['result'].items() if k not in transcript_fields}, 'messages': []}}))
     assert json.dumps(admission_result(authority_persistence(owner), admission_id)) == json.dumps(kept)
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["ordinary", "compressed"])
+def test_repeated_prompt_preflight_timeout_excludes_prior_output(owner, monkeypatch, compressed):
+    prompt = "repeat this request"
+    prior_reply = {"role": "assistant", "content": "old answer", "message_uid": "old-reply"}
+    history = [
+        {"role": "user", "content": prompt, "message_uid": "old-user"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "old-call"}]},
+        {"role": "tool", "tool_call_id": "old-call", "content": "old tool output"},
+        prior_reply,
+    ]
+    guidance = "Preflight compression timed out"
+    agent = SimpleNamespace(_current_turn_id="new", _current_turn_message_uid="new-user",
+                            _current_turn_uids={"new-user"})
+    monkeypatch.setattr("agent.agent_runtime_helpers.note_turn_persisted", lambda _agent: None)
+    failed = export_current_turn_boundary(
+        agent, _preflight_timeout_result(agent, RuntimeError(guidance), history), prompt,
+    )
+    if compressed:
+        failed["_compressed"] = True
+
+    seed_session(owner.persistence, "preflight", "api_server")
+    store = authority_persistence(owner)
+    store.admissions.admit(epoch=owner.epoch, principal_id="api", session_id="preflight",
+                           request_id="timeout", payload={"text": prompt})
+    row = admission_row(store.admissions.claim(epoch=owner.epoch, session_id="preflight"))
+    settled, _ = finish_result(store, epoch=owner.epoch, row=row, response=guidance,
+                               outcome="failed", result={"result": failed, "usage": {}})
+    stored, _ = _settled_api_result(owner, row["admission_id"])
+
+    assert settled["outcome"] == "failed"
+    assert stored["failed"] is True and stored["final_response"] == guidance
+    assert stored["messages"] == []
+    assert failed["messages"] == history
+    # Previously stored receipts may already have been compacted around the historical prompt.
+    older_receipt = {**stored, "_messages_are_turn_suffix": True, "messages": [prior_reply]}
+    for envelope in (failed, stored, older_receipt):
+        assert APIServerAdapter._turn_transcript_messages(history, prompt, envelope) == []
+        assert APIServerAdapter._build_response_conversation_history(history, prompt, envelope, guidance) == history
+        start = APIServerAdapter._response_messages_turn_start_index(history, prompt, envelope)
+        output = APIServerAdapter._extract_output_items(envelope, start_index=start)
+        assert [item["type"] for item in output] == ["message"]
+        assert output[0]["content"][0]["text"] == guidance

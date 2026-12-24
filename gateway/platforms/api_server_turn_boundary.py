@@ -44,11 +44,14 @@ def response_turn_start_index(
     Mocked/legacy paths return only this turn's suffix (no user row): the prefix match stays as
     the fallback for them.
     """
-    from session_rules.results import result_turn_start
+    from session_rules.results import is_preflight_timeout, result_turn_start
 
     agent_messages = result.get("messages") if isinstance(result, dict) else None
     if not isinstance(agent_messages, list) or not agent_messages:
         return 0
+    # Older persisted timeout receipts may already contain a misattributed suffix.
+    if is_preflight_timeout(result):
+        return len(agent_messages)
     if result.get('_messages_are_turn_suffix'):
         return 0
     start, user_idx = result_turn_start(result, user_message)  # the loop's identity-proven row first

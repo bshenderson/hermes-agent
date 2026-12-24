@@ -54,6 +54,11 @@ def reanchor_current_turn_user_idx(messages: list[Any], user_message: Any) -> in
     return fallback
 
 
+def is_preflight_timeout(result: dict[str, Any]) -> bool:
+    """A preflight compression timeout returns only history from before the turn."""
+    return result.get("turn_exit_reason") == "context_compression_timeout"
+
+
 def result_turn_start(value: dict, user_message: Any) -> tuple[int, int | None]:
     """``(start, user_row)``: where this turn's output begins in ``value['messages']`` and its proven user row (or None).
 
@@ -63,8 +68,8 @@ def result_turn_start(value: dict, user_message: Any) -> tuple[int, int | None]:
     intermediate text survive; with none of those either, only the final reply. Never a row found by text. A producer without it (older, or no staged identity) keeps the exported index, else
     the text re-anchor (``user_row`` None and ``start`` 0 when even that finds nothing)."""
     messages = value.get('messages') or []
-    # A policy refusal returns clean pre-turn history, not a new assistant reply.
-    if value.get('failure_reason') == 'content_policy_blocked':
+    # These results contain only prior history. Never re-anchor a repeated prompt within it.
+    if is_preflight_timeout(value) or value.get('failure_reason') == 'content_policy_blocked':
         return len(messages), None
     if isinstance(uid := value.get('current_turn_message_uid'), str) and uid:
         if (found := turn_row_index(messages, uid)) >= 0:
@@ -118,7 +123,9 @@ def compact_result(result, *, user_message=None):
         # is the exception: its replacement snapshot is the only immutable record of the
         # rewritten prefix for this turn. A later live transcript may include a successor.
         value['messages'] = messages = without_live_turn_keys(messages)
-        if not value.get('_compressed') and not value.get('_messages_are_turn_suffix'):
+        if is_preflight_timeout(value) or (
+            not value.get('_compressed') and not value.get('_messages_are_turn_suffix')
+        ):
             start, anchor = result_turn_start(value, user_message)
             value['messages'] = messages[start:]
             if anchor is not None and isinstance(messages[anchor], dict) and messages[anchor].get('api_content'):

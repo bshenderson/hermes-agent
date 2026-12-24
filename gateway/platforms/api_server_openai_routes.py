@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 from agent.i18n import t
 from gateway.platforms.api_server_tool_results import bounded_tool_result_projection
 from session_rules.api_payloads import history_without_audio
+from session_rules.results import is_preflight_timeout
 
 try:
     from aiohttp import web
@@ -1748,6 +1749,8 @@ class OpenAICompatRoutesMixin:
         """
         from gateway.platforms.api_server import APIServerAdapter
         prior = list(conversation_history)
+        if isinstance(result, dict) and is_preflight_timeout(result):
+            return _cap_history_tool_outputs(history_without_audio(prior), tool_output_max_chars)
         current_user = {"role": "user", "content": user_message}
         if isinstance(result, dict) and isinstance(result.get("_turn_user_row"), dict):
             current_user = dict(result["_turn_user_row"])  # settled canonical turn: carries api_content
