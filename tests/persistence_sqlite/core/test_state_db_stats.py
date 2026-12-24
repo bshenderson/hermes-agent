@@ -14,6 +14,7 @@ import json
 import sqlite3
 
 import pytest
+from hermes_cli.doctor_state import _render_state_db_stats
 
 from persistence.sqlite._holder import StoreHolder
 from persistence.sqlite._state.dbfile import collect_state_db_stats, count_db_holders
@@ -251,3 +252,12 @@ def test_render_handles_all_none_stats():
     empty["fts_tables"] = None
     lines = _render_state_db_stats(empty, holders=None)
     assert isinstance(lines, list)  # must not raise
+
+
+@pytest.mark.parametrize("auto_prune, mentions_enable", [(False, True), (True, False), (None, False)])
+def test_large_database_advice_preserves_independent_fts_warning(auto_prune, mentions_enable):
+    stats = _base_stats(logical_size_bytes=2 * 1024**3, fts_teardown_pending=True)
+    warning = next(row for row in _render_state_db_stats(stats, auto_prune=auto_prune)
+                   if row[1].startswith("state.db is large"))
+    assert ("enabling sessions.auto_prune" in warning[2]) is mentions_enable
+    assert "optimize-storage" in warning[2]

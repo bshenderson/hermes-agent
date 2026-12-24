@@ -25,6 +25,7 @@ const apiMocks = vi.hoisted(() => ({
   exportSessionUrl: vi.fn(),
   renameSession: vi.fn(),
   pruneSessions: vi.fn(),
+  previewSessionPrune: vi.fn(),
   deleteSession: vi.fn(),
   deleteEmptySessions: vi.fn(),
   bulkDeleteSessions: vi.fn(),
@@ -37,7 +38,7 @@ vi.mock("@/lib/api", () => ({
   api: apiMocks,
   // ProfileProvider mirrors its selection into the api module.
   setManagementProfile: vi.fn(),
-  getManagementProfile: vi.fn(() => ""),
+  getManagementProfile: vi.fn(() => "default"),
 }));
 vi.mock("@/components/PlatformsCard", () => ({ PlatformsCard: () => null }));
 // Passthrough so transcript assertions can see exactly what text the
@@ -123,6 +124,36 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container?.remove();
   vi.unstubAllGlobals();
+});
+
+describe("SessionsPage prune preview", () => {
+  async function submitPrune() {
+    await renderSessionsPage([
+      { id: "fixture", profile: "default", source: "cli", model: null, title: "Fixture", started_at: 1,
+        last_active: 1, is_active: false, message_count: 1, tool_call_count: 0, input_tokens: 1, output_tokens: 1 },
+    ]);
+    const byText = (scope: string, text: string) =>
+      Array.from(document.querySelectorAll(scope)).find((element) => element.textContent?.trim() === text) ?? null;
+    await act(async () => click(byText("button", "Prune old sessions")));
+    await act(async () => click(byText('[role="dialog"] button', "Prune")));
+  }
+
+  it("reports an empty preview without submitting a mutation", async () => {
+    apiMocks.previewSessionPrune.mockResolvedValue({ matched: 0, skipped_open: 1 });
+    await submitPrune();
+    expect(apiMocks.previewSessionPrune).toHaveBeenCalledWith(90, "default");
+    expect(apiMocks.pruneSessions).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("keeps a nonempty prune on the same profile and shows a refusal", async () => {
+    apiMocks.previewSessionPrune.mockResolvedValue({ matched: 1, skipped_open: 0 });
+    apiMocks.pruneSessions.mockRejectedValue(new Error("maintenance owner unavailable"));
+    await submitPrune();
+    expect(apiMocks.pruneSessions).toHaveBeenCalledWith(90, undefined, "default");
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.body.textContent).toContain("maintenance owner unavailable");
+  });
 });
 
 describe("SessionsPage per-row profile routing (#99387)", () => {

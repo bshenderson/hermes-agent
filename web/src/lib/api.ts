@@ -498,6 +498,12 @@ export const api = {
     if (typeof id !== "string" || !id) return Promise.reject(new Error("session id is required"));
     return mutateSessionHttp<SessionImportResponse>(id, "POST", { sessions }, profile);
   },
+  previewSessionPrune: (older_than_days: number, profile: string) =>
+    fetchJSON<{ matched: number; skipped_open: number }>("/api/sessions/prune", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ older_than_days, profile, dry_run: true }),
+    }),
   pruneSessions: (
     older_than_days: number,
     source?: string,

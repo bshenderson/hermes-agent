@@ -53,7 +53,9 @@ def host_gateway_note() -> str:
     return f" ({topology.describe()})" if topology is not None else ""
 
 
-def _render_state_db_stats(stats: dict, holders=None, host_note: str = "") -> list:
+def _render_state_db_stats(
+    stats: dict, holders=None, host_note: str = "", *, auto_prune: bool | None = False,
+) -> list:
     """Turn a collect_state_db_stats() dict into ``(kind, text, detail)`` rows, kind 'info' / 'warn'.
 
     Pure formatting — no I/O — so it is unit-testable without the doctor CLI. Tolerates None in every field.
@@ -99,11 +101,13 @@ def _render_state_db_stats(stats: dict, holders=None, host_note: str = "") -> li
     # pending, an earlier run stopped before tearing down the old index, or the stored FTS layout is an
     # older release's (not just a lagging marker).
     if logical is not None and logical > STATE_DB_SIZE_WARN_BYTES:
-        detail = "consider enabling sessions.auto_prune in config.yaml to bound growth"
-        structural_fts_upgrade = bool(stats.get("fts_storage_upgrade_needed"))
-        if stats.get("fts_rebuild_pending") or stats.get("fts_teardown_pending") or structural_fts_upgrade:
-            detail += "; run 'hermes sessions optimize-storage' offline (with the host gateway stopped) to compact FTS storage"
-        lines.append(("warn", f"state.db is large ({_human_bytes(logical)})", f"({detail})"))
+        details = []
+        if auto_prune is False:
+            details.append("consider enabling sessions.auto_prune in config.yaml to bound growth")
+        if any(stats.get(key) for key in ("fts_rebuild_pending", "fts_teardown_pending", "fts_storage_upgrade_needed")):
+            details.append("run 'hermes sessions optimize-storage' offline (with the host gateway stopped) to compact FTS storage")
+        lines.append(("warn", f"state.db is large ({_human_bytes(logical)})",
+                      f"({'; '.join(details)})" if details else ""))
     # WAL runaway is deliberately NOT warned here: _state_db_wal already warns above 50 MB and offers --fix.
     return lines
 
@@ -399,15 +403,22 @@ def _state_db_stats(issues: list, state_db_path: Path) -> None:
     the gateway; any failure degrades to one info line rather than failing doctor."""
     with warn_on_error("state.db stats unavailable ({e})", "", report=lambda t, _d: check_info(t)):
         admin = open_store_admin(state_db_path)
-        rows = _render_state_db_stats(admin.stats(), holders=admin.holder_count(), host_note=host_gateway_note())
+        from hermes_cli.prune_advisor import _effective_sessions
+        from hermes_cli.doctor import HERMES_HOME
+
+        sessions = _effective_sessions(HERMES_HOME)
+        auto_prune = None if sessions is None else bool(sessions.get("auto_prune", False))
+        rows = _render_state_db_stats(
+            admin.stats(), holders=admin.holder_count(), host_note=host_gateway_note(), auto_prune=auto_prune,
+        )
         for _kind, _text, _detail in rows:
             if _kind != "warn":
                 check_info(_text + (f" {_detail}" if _detail else ""))
                 continue
             check_warn(_text, _detail)
-            if "auto_prune" in _detail:
-                issues.append("state.db is large — enable sessions.auto_prune in config.yaml"
-                              + (" and run 'hermes sessions optimize-storage' offline (gateway stopped)" if "optimize-storage" in _detail else ""))
+            guidance = _detail.removeprefix("(").removesuffix(")")
+            if guidance.startswith("consider enabling sessions.auto_prune") or guidance.startswith("run 'hermes sessions optimize-storage'"):
+                issues.append(f"{_text} — {guidance}")
 
 
 def _state_db_wal(f: Finding, should_fix: bool, state_db_path: Path) -> None:

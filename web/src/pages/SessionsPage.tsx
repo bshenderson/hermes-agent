@@ -29,7 +29,7 @@ import {
   Check,
   Archive,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, getManagementProfile } from "@/lib/api";
 import { formatSessionPruneResult } from "@/lib/session-prune";
 import { shouldRefreshSessions } from "@/lib/session-refresh";
 import {
@@ -1452,21 +1452,32 @@ export default function SessionsPage() {
   );
 
   const handlePrune = useCallback(async () => {
-    const days = parseInt(pruneDays, 10);
-    if (!Number.isFinite(days) || days < 0) {
-      showToast("Enter a valid number of days", "error");
+    const days = Number(pruneDays);
+    if (!Number.isInteger(days) || days < 1) {
+      showToast("Enter a whole number of days, at least 1", "error");
+      return;
+    }
+    const profile = getManagementProfile();
+    if (!profile) {
+      showToast("Select a profile before pruning sessions", "error");
       return;
     }
     setPruning(true);
     try {
-      const resp = await api.pruneSessions(days);
+      const preview = await api.previewSessionPrune(days, profile);
+      if (preview.matched === 0) {
+        showToast(formatSessionPruneResult({ removed: 0, skipped_open: preview.skipped_open }), "success");
+        setPruneOpen(false);
+        return;
+      }
+      const resp = await api.pruneSessions(days, undefined, profile);
       showToast(formatSessionPruneResult(resp), "success");
       setPruneOpen(false);
       loadSessions(0);
       setPage(0);
       loadStats();
-    } catch {
-      showToast("Failed to prune sessions", "error");
+    } catch (error) {
+      showToast(`Failed to prune sessions: ${errorMessage(error)}`, "error");
     } finally {
       setPruning(false);
     }
@@ -1593,8 +1604,8 @@ export default function SessionsPage() {
           <DialogHeader>
             <DialogTitle>Prune old sessions</DialogTitle>
             <DialogDescription>
-              Permanently remove archived sessions whose last activity is older
-              than the given number of days. Active sessions are never pruned.
+              Permanently remove eligible ended sessions whose last activity
+              is older than the given number of days.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
@@ -1607,7 +1618,7 @@ export default function SessionsPage() {
             <Input
               id="prune-days"
               type="number"
-              min={0}
+              min={1}
               value={pruneDays}
               onChange={(e) => setPruneDays(e.target.value)}
               onKeyDown={(e) => {
