@@ -212,9 +212,11 @@ class ReasoningParamsMixin:
             from hermes_cli.config import load_config_readonly
             value = (load_config_readonly().get("model") or {}).get("reasoning_replay", True)
             return value is not False
-        except Exception:  # a config failure must fall back to the default replay behaviour
+        except Exception as exc:  # health: allow BLE001 -- a config failure must fall back, not fail init
+            # Log the class, never the config value or exception traceback.
             logging.getLogger("run_agent").warning(
-                "Agent configuration for model.reasoning_replay could not be loaded; using default replay.")
+                "Agent configuration for model.reasoning_replay could not be loaded (%s); "
+                "using the default replay setting.", type(exc).__name__)
             return True
 
     @staticmethod
