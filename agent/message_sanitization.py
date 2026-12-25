@@ -787,13 +787,19 @@ def _profile_declares_native_details(provider_lower: str) -> bool:
 
 def reasoning_replay_route(
     api_mode: Any, provider: Any, model: Any, base_url: Any, *, echo_opt_in: bool = False,
-    rejected: Iterable[str] = (),
+    rejected: Iterable[str] = (), replay: bool = True,
 ) -> ReasoningReplayRoute:
     """Replay decision for one route. Deterministic in its inputs, so the wire prefix is byte-stable
-    across turns and changes only on a route switch or a recorded rejection (``rejected``)."""
+    across turns and changes only on a route switch or a recorded rejection (``rejected``).
+
+    ``replay=False`` (``model.reasoning_replay: false``, owner-approved GXTD-678 comparison switch)
+    omits every reasoning carrier on chat_completions wires. Stored reasoning is kept in history;
+    only the outgoing request drops it. The default (``True``) is unchanged replay behaviour."""
     pad = bool(echo_opt_in) or needs_reasoning_echo(provider, model, base_url)
     if (api_mode or "chat_completions") != "chat_completions":
         return ReasoningReplayRoute(pad, None)
+    if not replay:
+        return ReasoningReplayRoute(False, frozenset())
     carriers = route_reasoning_carriers(provider, base_url) - frozenset(rejected)
     # The governed proxy multiplexes strict and must-echo models at one URL.
     # Upstream's generic localhost replay permission cannot identify its route.

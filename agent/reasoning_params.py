@@ -184,12 +184,12 @@ class ReasoningParamsMixin:
 
         rejected = rejected_reasoning_carriers(self)
         key = (getattr(self, "api_mode", None), self.provider, self.model, getattr(self, "_base_url_lower", self.base_url),
-               self._reasoning_echo_opt_in(), rejected)
+               self._reasoning_echo_opt_in(), rejected, getattr(self, "_reasoning_replay_flag", True))
         cached = getattr(self, "_reasoning_route_cache", None)
         if cached is not None and cached[0] == key:
             return cached[1]
         route = reasoning_replay_route(key[0], self.provider, self.model, self.base_url,
-                                       echo_opt_in=key[4], rejected=rejected)
+                                       echo_opt_in=key[4], rejected=rejected, replay=key[6])
         self._reasoning_route_cache = (key, route)
         return route
 
@@ -204,6 +204,18 @@ class ReasoningParamsMixin:
         gateways proxying DeepSeek/Kimi/MiMo that the host rules miss. Replay itself is on by default;
         fallback activation swaps the flag and ``restore_primary_runtime()`` restores it."""
         return bool(getattr(self, "_reasoning_echo_flag", False))
+
+    @staticmethod
+    def _read_reasoning_replay_from_config() -> bool:
+        """Read ``model.reasoning_replay`` (default True when absent). False omits reasoning on the wire."""
+        try:
+            from hermes_cli.config import load_config_readonly
+            value = (load_config_readonly().get("model") or {}).get("reasoning_replay", True)
+            return value is not False
+        except Exception:  # a config failure must fall back to the default replay behaviour
+            logging.getLogger("run_agent").warning(
+                "Agent configuration for model.reasoning_replay could not be loaded; using default replay.")
+            return True
 
     @staticmethod
     def _read_reasoning_echo_from_config() -> bool:

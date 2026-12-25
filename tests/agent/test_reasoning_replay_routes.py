@@ -259,3 +259,44 @@ _SERDE = "Failed to deserialize the JSON body into the target type: "
 ])
 def test_alias_collision_keeps_reasoning_content_and_drops_only_colliding_aliases(body, sent, expected):
     assert rejected_reasoning_fields(body, sent) == frozenset(expected)
+
+
+def test_replay_switch_off_omits_all_reasoning_carriers_on_chat_completions():
+    # model.reasoning_replay: false (GXTD-678 comparison switch): no carrier survives, and the wire drops them.
+    route = reasoning_replay_route("chat_completions", "custom:catalog-eval", "chat-default",
+                                   "http://127.0.0.1:8090/v1", replay=False)
+    assert route.carriers == frozenset() and route.pad is False
+    wire = _wire_with_route(route)
+    for msg in wire:
+        assert "reasoning_content" not in msg and "reasoning" not in msg
+
+
+def test_replay_switch_default_keeps_replay_on_for_chat_completions():
+    default = reasoning_replay_route("chat_completions", "custom:catalog-eval", "chat-default",
+                                     "http://127.0.0.1:8090/v1")
+    explicit = reasoning_replay_route("chat_completions", "custom:catalog-eval", "chat-default",
+                                      "http://127.0.0.1:8090/v1", replay=True)
+    assert default == explicit and default.carriers
+    assert any("reasoning_content" in msg for msg in _wire_with_route(default))
+
+
+def test_replay_switch_reader_defaults_true_and_honours_false(monkeypatch):
+    import hermes_cli.config as cfg
+    from agent.reasoning_params import ReasoningParamsMixin as M
+    monkeypatch.setattr(cfg, "load_config_readonly", lambda: {"model": {}})
+    assert M._read_reasoning_replay_from_config() is True
+    monkeypatch.setattr(cfg, "load_config_readonly", lambda: {"model": {"reasoning_replay": False}})
+    assert M._read_reasoning_replay_from_config() is False
+    monkeypatch.setattr(cfg, "load_config_readonly", lambda: {"model": {"reasoning_replay": True}})
+    assert M._read_reasoning_replay_from_config() is True
+
+
+def _wire_with_route(route):
+    out = []
+    for source in (_TURN, _BARE):
+        api_msg = deepcopy(source)
+        apply_reasoning_content_policy(source, api_msg, route.pad, route.carriers)
+        out.append(api_msg)
+    return ChatCompletionsTransport().convert_messages(out, model="chat-default",
+                                                       base_url="http://127.0.0.1:8090/v1",
+                                                       provider="custom:catalog-eval")
